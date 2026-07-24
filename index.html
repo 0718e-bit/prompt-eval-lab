@@ -22,6 +22,8 @@
     --warn-soft:#FBF0DD;
     --crit:#C24444;
     --crit-soft:#FBE7E6;
+    --diff-add:#1D4ED8;
+    --diff-add-soft:#E4EBFC;
     --shadow: 0 1px 2px rgba(20,24,26,0.06);
 
     --font-ui: 'Apple SD Gothic Neo','Pretendard','Malgun Gothic','Noto Sans KR',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
@@ -48,6 +50,8 @@
     --warn-soft:#332608;
     --crit:#E2726A;
     --crit-soft:#3A1E1C;
+    --diff-add:#6FA8FF;
+    --diff-add-soft:#17233A;
     --shadow: 0 1px 2px rgba(0,0,0,0.35);
   }
 
@@ -69,6 +73,8 @@
       --warn-soft:#332608;
       --crit:#E2726A;
       --crit-soft:#3A1E1C;
+      --diff-add:#6FA8FF;
+      --diff-add-soft:#17233A;
       --shadow: 0 1px 2px rgba(0,0,0,0.35);
     }
   }
@@ -216,7 +222,7 @@
 
   /* ---- Manage page: prompt groups ---- */
   #loadPrevRow{ display:none; }
-  .prompt-group-list{ display:flex; flex-direction:column; gap:var(--sp-3); max-height:820px; overflow-y:auto; }
+  .prompt-group-list{ display:flex; flex-direction:column; gap:var(--sp-3); }
   .prompt-group{ border:1px solid var(--border); border-radius:8px; padding:12px; }
   .prompt-group-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
   .pg-name{ font-size:1rem; font-weight:800; }
@@ -344,6 +350,18 @@
   .compare-col .cc-item{ border-top:1px solid var(--border); padding-top:6px; margin-top:6px; }
   .compare-col .cc-item-head{ display:flex; justify-content:space-between; gap:8px; font-weight:700; font-size:0.8125rem; }
   .compare-col .cc-item-body{ font-size:0.75rem; color:var(--ink-600); white-space:pre-wrap; margin-top:4px; }
+
+  #diffDialog{ width:min(1100px, 96vw); }
+  .diff-grid{ display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4); margin-top:var(--sp-3); }
+  @media (max-width:720px){ .diff-grid{ grid-template-columns:1fr; } }
+  .diff-col{ border:1px solid var(--border); border-radius:8px; padding:12px; max-height:65vh; overflow-y:auto; background:var(--paper); }
+  .diff-col h3{ font-size:0.9375rem; margin-bottom:4px; }
+  .diff-col .dc-meta{ font-size:0.75rem; color:var(--ink-600); margin-bottom:10px; }
+  .diff-text{ font-size:0.8125rem; color:var(--ink-900); white-space:pre-wrap; line-height:1.7; }
+  .diff-add{ font-weight:800; color:var(--diff-add); background:var(--diff-add-soft); border-radius:3px; padding:0 2px; }
+  .diff-del{ text-decoration:line-through; color:var(--crit); background:var(--crit-soft); border-radius:3px; padding:0 2px; opacity:0.85; }
+  .diff-legend{ display:flex; gap:var(--sp-4); font-size:0.75rem; color:var(--ink-600); margin-top:var(--sp-2); }
+  .diff-legend span{ display:inline-flex; align-items:center; gap:6px; }
 
   .banner{
     border-radius:6px; padding:10px 12px; font-size:0.8125rem; margin-top:var(--sp-3);
@@ -616,6 +634,20 @@
   </div>
 </dialog>
 
+<dialog id="diffDialog">
+  <div class="dialog-body">
+    <h2>버전 변경사항 비교</h2>
+    <div class="diff-legend">
+      <span><strong class="diff-add">추가된 내용</strong></span>
+      <span><del class="diff-del">삭제된 내용</del></span>
+    </div>
+    <div class="diff-grid" id="diffGrid"></div>
+    <div class="dialog-actions" style="justify-content:flex-end">
+      <button class="btn ghost" id="closeDiff" type="button">닫기</button>
+    </div>
+  </div>
+</dialog>
+
 <script>
 (function(){
   "use strict";
@@ -679,6 +711,11 @@
     var p = getPrompt(v.promptId);
     var name = p ? p.name : "프롬프트";
     return name + " v" + v.version + (v.dateTag ? " (" + v.dateTag + ")" : "");
+  }
+  function getPreviousVersion(v){
+    var versions = getPromptVersions(v.promptId);
+    var idx = versions.findIndex(function(x){ return x.id === v.id; });
+    return idx > 0 ? versions[idx - 1] : null;
   }
   function selectLatestOfPrompt(promptId){
     var versions = getPromptVersions(promptId);
@@ -757,6 +794,77 @@
     return lines.join("\n");
   }
 
+  // ---------- DIFF (버전 간 변경사항 비교) ----------
+  // 단어 단위 LCS 기반 diff. 텍스트가 너무 크면(속도 안전장치) 줄 단위로 fallback.
+  function tokenizeForDiff(text){
+    return String(text).match(/\S+|\s+/g) || [];
+  }
+  function computeDiffOps(oldTokens, newTokens){
+    var n = oldTokens.length, m = newTokens.length;
+    var dp = new Array(n + 1);
+    for(var i = 0; i <= n; i++){ dp[i] = new Int32Array(m + 1); }
+    for(var i2 = n - 1; i2 >= 0; i2--){
+      for(var j2 = m - 1; j2 >= 0; j2--){
+        dp[i2][j2] = (oldTokens[i2] === newTokens[j2])
+          ? dp[i2 + 1][j2 + 1] + 1
+          : Math.max(dp[i2 + 1][j2], dp[i2][j2 + 1]);
+      }
+    }
+    var ops = [];
+    var i = 0, j = 0;
+    while(i < n && j < m){
+      if(oldTokens[i] === newTokens[j]){
+        ops.push({ type: "equal", text: oldTokens[i] });
+        i++; j++;
+      }else if(dp[i + 1][j] >= dp[i][j + 1]){
+        ops.push({ type: "del", text: oldTokens[i] });
+        i++;
+      }else{
+        ops.push({ type: "add", text: newTokens[j] });
+        j++;
+      }
+    }
+    while(i < n){ ops.push({ type: "del", text: oldTokens[i] }); i++; }
+    while(j < m){ ops.push({ type: "add", text: newTokens[j] }); j++; }
+    return ops;
+  }
+  function buildDiffHtml(oldText, newText){
+    var oldTokens = tokenizeForDiff(oldText);
+    var newTokens = tokenizeForDiff(newText);
+    if(oldTokens.length * newTokens.length > 4000000){
+      oldTokens = oldText.split(/(\n)/).filter(function(t){ return t !== ""; });
+      newTokens = newText.split(/(\n)/).filter(function(t){ return t !== ""; });
+    }
+    var ops = computeDiffOps(oldTokens, newTokens);
+    var oldHtml = "", newHtml = "";
+    ops.forEach(function(op){
+      var esc = escapeHtml(op.text);
+      if(op.type === "equal"){
+        oldHtml += esc;
+        newHtml += esc;
+      }else if(op.type === "del"){
+        oldHtml += '<del class="diff-del">' + esc + '</del>';
+      }else{
+        newHtml += '<strong class="diff-add">' + esc + '</strong>';
+      }
+    });
+    return { oldHtml: oldHtml, newHtml: newHtml };
+  }
+  function openDiffDialog(oldVersion, newVersion){
+    var diff = buildDiffHtml(buildFullPromptText(oldVersion), buildFullPromptText(newVersion));
+    diffGrid.innerHTML =
+      '<div class="diff-col"><h3></h3><p class="dc-meta"></p><div class="diff-text"></div></div>' +
+      '<div class="diff-col"><h3></h3><p class="dc-meta"></p><div class="diff-text"></div></div>';
+    var cols = diffGrid.querySelectorAll(".diff-col");
+    cols[0].querySelector("h3").textContent = versionLabel(oldVersion) + " (이전)";
+    cols[0].querySelector(".dc-meta").textContent = fmtDate(oldVersion.createdAt);
+    cols[0].querySelector(".diff-text").innerHTML = diff.oldHtml;
+    cols[1].querySelector("h3").textContent = versionLabel(newVersion) + " (신규)";
+    cols[1].querySelector(".dc-meta").textContent = fmtDate(newVersion.createdAt);
+    cols[1].querySelector(".diff-text").innerHTML = diff.newHtml;
+    diffDialog.showModal();
+  }
+
   // ---------- THEME ----------
   var themeToggle = document.getElementById("themeToggle");
   function applyTheme(t){
@@ -824,6 +932,9 @@
   var compareDialog = document.getElementById("compareDialog");
   var compareGrid = document.getElementById("compareGrid");
   var closeCompare = document.getElementById("closeCompare");
+  var diffDialog = document.getElementById("diffDialog");
+  var diffGrid = document.getElementById("diffGrid");
+  var closeDiff = document.getElementById("closeDiff");
   var managePromptList = document.getElementById("managePromptList");
   var promptCountLabel = document.getElementById("promptCountLabel");
 
@@ -1084,6 +1195,7 @@
       var vwrap = group.querySelector(".prompt-group-versions");
       versions.forEach(function(v, idx){
         var isComparing = compareSelection.indexOf(v.id) !== -1;
+        var prevVersion = getPreviousVersion(v);
         var item = document.createElement("div");
         item.className = "version-item" + (isComparing ? " is-comparing" : "");
         item.innerHTML =
@@ -1096,6 +1208,7 @@
           '</div>' +
           '<div class="version-items-slot"></div>' +
           '<div class="version-item-actions">' +
+            (prevVersion ? '<button class="btn small ghost" data-act="diff">달라진점 비교해서 보기</button>' : '') +
             '<button class="btn small ghost" data-act="load">불러오기</button>' +
             '<button class="btn small ghost' + (isComparing ? ' toggle-active' : '') + '" data-act="compare">' + (isComparing ? "비교 해제" : "비교 추가") + '</button>' +
             '<button class="btn small ghost danger" data-act="del">삭제</button>' +
@@ -1126,6 +1239,9 @@
           preview.className = "version-preview";
           preview.textContent = v.intro;
           slot.appendChild(preview);
+        }
+        if(prevVersion){
+          item.querySelector('[data-act="diff"]').addEventListener("click", function(){ openDiffDialog(prevVersion, v); });
         }
         item.querySelector('[data-act="load"]').addEventListener("click", function(){
           mgrName.value = p.name;
@@ -1178,6 +1294,7 @@
     compareDialog.showModal();
   });
   closeCompare.addEventListener("click", function(){ compareDialog.close(); });
+  closeDiff.addEventListener("click", function(){ diffDialog.close(); });
 
   // ---------- SEED DATA (2026-07 스프레드시트에서 가져온 예시 카테고리) ----------
   var SEED_SHARED_PROMPT =
