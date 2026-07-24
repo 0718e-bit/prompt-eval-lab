@@ -1,0 +1,2402 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>프롬프트 평가 랩</title>
+<style>
+  :root{
+    --paper:#F1F3F2;
+    --surface:#FFFFFF;
+    --surface-2:#E9ECEB;
+    --ink-900:#14181A;
+    --ink-600:#4B5560;
+    --ink-400:#7C8985;
+    --border:#D6DBD9;
+    --accent:#0E7C86;
+    --accent-ink:#FFFFFF;
+    --accent-soft:#E3F1F1;
+    --good:#2F9E5B;
+    --good-soft:#E4F4EA;
+    --warn:#B9791A;
+    --warn-soft:#FBF0DD;
+    --crit:#C24444;
+    --crit-soft:#FBE7E6;
+    --shadow: 0 1px 2px rgba(20,24,26,0.06);
+
+    --font-ui: 'Apple SD Gothic Neo','Pretendard','Malgun Gothic','Noto Sans KR',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+    --font-mono: ui-monospace,'SFMono-Regular','JetBrains Mono',Consolas,'Liberation Mono',monospace;
+
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
+    --radius:8px;
+  }
+
+  :root[data-theme="dark"]{
+    --paper:#12171A;
+    --surface:#1B2226;
+    --surface-2:#212A2E;
+    --ink-900:#E7EDEC;
+    --ink-600:#9AA8A6;
+    --ink-400:#6B7A77;
+    --border:#2C3639;
+    --accent:#4FBDB8;
+    --accent-ink:#0A2323;
+    --accent-soft:#173232;
+    --good:#4CC57E;
+    --good-soft:#173425;
+    --warn:#E0B155;
+    --warn-soft:#332608;
+    --crit:#E2726A;
+    --crit-soft:#3A1E1C;
+    --shadow: 0 1px 2px rgba(0,0,0,0.35);
+  }
+
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --paper:#12171A;
+      --surface:#1B2226;
+      --surface-2:#212A2E;
+      --ink-900:#E7EDEC;
+      --ink-600:#9AA8A6;
+      --ink-400:#6B7A77;
+      --border:#2C3639;
+      --accent:#4FBDB8;
+      --accent-ink:#0A2323;
+      --accent-soft:#173232;
+      --good:#4CC57E;
+      --good-soft:#173425;
+      --warn:#E0B155;
+      --warn-soft:#332608;
+      --crit:#E2726A;
+      --crit-soft:#3A1E1C;
+      --shadow: 0 1px 2px rgba(0,0,0,0.35);
+    }
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--paper);
+    color:var(--ink-900);
+    font-family:var(--font-ui);
+    font-size:15px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{ margin:0; text-wrap:balance; }
+  p{ margin:0; }
+  button{ font-family:inherit; }
+  ::selection{ background:var(--accent-soft); }
+
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:var(--sp-4) var(--sp-5);
+    border-bottom:1px solid var(--border);
+    background:var(--surface);
+    position:sticky; top:0; z-index:10;
+    gap:var(--sp-4); flex-wrap:wrap;
+  }
+  .brand{ display:flex; align-items:baseline; gap:var(--sp-3); }
+  .brand h1{ font-size:1.25rem; font-weight:800; letter-spacing:-0.01em; }
+  .brand .tag{ color:var(--ink-600); font-size:0.8125rem; }
+  .topbar-actions{ display:flex; align-items:center; gap:var(--sp-3); }
+
+  .page-tabs{ display:flex; gap:4px; background:var(--paper); padding:4px; border-radius:8px; }
+  .tab-btn{
+    border:none; background:transparent; padding:7px 16px; border-radius:6px;
+    font-size:0.875rem; font-weight:700; color:var(--ink-600); cursor:pointer;
+  }
+  .tab-btn.active{ background:var(--surface); color:var(--ink-900); box-shadow:var(--shadow); }
+  .tab-btn:hover{ color:var(--ink-900); }
+
+  .chip{
+    display:inline-flex; align-items:center; gap:6px;
+    padding:4px 10px; border-radius:999px;
+    font-size:0.75rem; font-weight:600; font-family:var(--font-mono);
+    border:1px solid var(--border);
+  }
+  .chip.ok{ background:var(--good-soft); color:var(--good); border-color:transparent; }
+  .chip.warn{ background:var(--crit-soft); color:var(--crit); border-color:transparent; }
+  .chip .dot{ width:6px; height:6px; border-radius:999px; background:currentColor; }
+
+  .icon-btn, .btn{
+    border:1px solid var(--border);
+    background:var(--surface);
+    color:var(--ink-900);
+    border-radius:var(--radius);
+    padding:8px 14px;
+    font-size:0.875rem;
+    font-weight:600;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .icon-btn{ padding:8px 10px; }
+  .btn:hover, .icon-btn:hover{ border-color:var(--accent); }
+  .btn:focus-visible, .icon-btn:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible{
+    outline:2px solid var(--accent); outline-offset:2px;
+  }
+  .btn.primary{
+    background:var(--accent); border-color:var(--accent); color:var(--accent-ink);
+  }
+  .btn.primary:hover{ filter:brightness(1.05); }
+  .btn:disabled{ opacity:0.45; cursor:not-allowed; }
+  .btn.ghost{ background:transparent; }
+  .btn.small{ padding:5px 10px; font-size:0.8125rem; }
+  .btn.danger{ color:var(--crit); }
+  .btn.toggle-active{ background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
+
+  .page[hidden]{ display:none; }
+  .workbench{
+    display:grid;
+    grid-template-columns:380px 1fr;
+    gap:var(--sp-5);
+    padding:var(--sp-5);
+    max-width:1440px;
+    margin:0 auto;
+    align-items:start;
+  }
+  @media (max-width:960px){
+    .workbench{ grid-template-columns:1fr; }
+  }
+
+  .card{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    padding:var(--sp-4);
+  }
+  .card + .card{ margin-top:var(--sp-4); }
+  .card-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--sp-3); gap:var(--sp-2); }
+  .card-head h2{ font-size:1rem; font-weight:700; }
+  .hint{ color:var(--ink-600); font-size:0.8125rem; }
+  .subhead{ font-size:0.8125rem; font-weight:700; color:var(--ink-900); margin:var(--sp-4) 0 var(--sp-2); }
+  .subhead:first-child{ margin-top:0; }
+  hr.divider{ border:none; border-top:1px solid var(--border); margin:var(--sp-4) 0; }
+
+  textarea, input[type="text"], input[type="password"], select{
+    width:100%;
+    background:var(--paper);
+    border:1px solid var(--border);
+    border-radius:6px;
+    color:var(--ink-900);
+    padding:9px 10px;
+    font-size:0.875rem;
+    font-family:var(--font-ui);
+  }
+  textarea{ font-family:var(--font-ui); resize:vertical; min-height:96px; }
+  label{ display:block; font-size:0.8125rem; font-weight:600; color:var(--ink-600); margin-bottom:6px; }
+  .field{ margin-bottom:var(--sp-3); }
+  .field:last-child{ margin-bottom:0; }
+  .row{ display:flex; gap:var(--sp-3); }
+  .row > *{ flex:1; }
+
+  .char-count{ text-align:right; font-size:0.75rem; color:var(--ink-400); font-family:var(--font-mono); margin-top:4px; }
+
+  /* ---- version chips / meters shared ---- */
+  .version-tag{
+    font-family:var(--font-mono); font-weight:700; font-size:0.8125rem;
+    background:var(--accent-soft); color:var(--accent);
+    padding:2px 8px; border-radius:5px; white-space:nowrap; flex-shrink:0;
+  }
+  .latest-badge{
+    font-size:0.6875rem; font-weight:700; color:var(--accent-ink); background:var(--accent);
+    padding:1px 6px; border-radius:4px; white-space:nowrap; flex-shrink:0;
+  }
+  .tag-baseline{
+    font-family:var(--font-mono); font-weight:700; font-size:0.8125rem;
+    background:var(--surface-2); color:var(--ink-600);
+    padding:2px 8px; border-radius:5px; white-space:nowrap;
+  }
+  .chip-max{
+    font-family:var(--font-mono); font-size:0.6875rem; color:var(--ink-600);
+    background:var(--surface-2); padding:1px 6px; border-radius:4px; white-space:nowrap;
+  }
+  .empty{ color:var(--ink-400); font-size:0.8125rem; padding:var(--sp-3) 0; text-align:center; }
+
+  /* ---- Manage page: prompt groups ---- */
+  #loadPrevRow{ display:none; }
+  .prompt-group-list{ display:flex; flex-direction:column; gap:var(--sp-3); max-height:820px; overflow-y:auto; }
+  .prompt-group{ border:1px solid var(--border); border-radius:8px; padding:12px; }
+  .prompt-group-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .pg-name{ font-size:1rem; font-weight:800; }
+  .pg-meta{ display:flex; align-items:center; gap:8px; }
+  .prompt-group-versions{ display:flex; flex-direction:column; gap:8px; }
+
+  .version-item{
+    border:1px solid var(--border); border-radius:6px; padding:10px;
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .version-item.is-comparing{ background:var(--accent-soft); border-color:var(--accent); }
+  .version-item-top{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .version-date{ font-family:var(--font-mono); font-size:0.75rem; color:var(--ink-400); flex-shrink:0; margin-left:auto; }
+  .version-items{ display:flex; flex-direction:column; border-left:2px solid var(--border); padding-left:10px; }
+  .item-detail{ padding:6px 0; border-top:1px solid var(--border); }
+  .item-detail:first-child{ border-top:none; padding-top:0; }
+  .item-detail summary{
+    display:flex; justify-content:space-between; align-items:baseline; gap:8px;
+    cursor:pointer; font-size:0.8125rem; list-style:none;
+  }
+  .item-detail summary::-webkit-details-marker{ display:none; }
+  .item-detail summary::before{ content:"▸ "; color:var(--ink-400); flex-shrink:0; }
+  .item-detail[open] summary::before{ content:"▾ "; }
+  .item-detail .item-criteria{
+    margin:6px 0 2px 14px; font-size:0.75rem; color:var(--ink-600); white-space:pre-wrap;
+    background:var(--paper); border-radius:6px; padding:8px;
+  }
+  .vi-name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; color:var(--ink-900); }
+  .vi-points{ font-family:var(--font-mono); flex-shrink:0; color:var(--ink-600); }
+  .version-preview{
+    font-size:0.8125rem; color:var(--ink-600);
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .version-item-actions{ display:flex; gap:6px; flex-wrap:wrap; }
+
+  /* ---- Evaluate page: version selector groups ---- */
+  .vgroup{ border:1px solid var(--border); border-radius:6px; padding:10px; margin-bottom:8px; }
+  .vgroup-head{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:6px; }
+  .vgroup-name{ font-size:0.875rem; font-weight:800; }
+  .vgroup-versions{ display:flex; flex-direction:column; gap:4px; }
+  .vg-row{ display:flex; align-items:center; gap:8px; font-size:0.8125rem; cursor:pointer; padding:2px 0; }
+  .vg-row input{ width:16px; height:16px; accent-color:var(--accent); cursor:pointer; flex-shrink:0; }
+  .vg-row input:disabled{ cursor:not-allowed; opacity:0.4; }
+  .vg-meta{ color:var(--ink-600); flex:1; }
+  #versionGroups{ max-height:520px; overflow-y:auto; margin-top:var(--sp-3); }
+
+  .baseline-box{ border:1px dashed var(--border); border-radius:6px; padding:var(--sp-3); margin:var(--sp-3) 0; }
+  .baseline-row{ display:flex; gap:var(--sp-3); align-items:flex-end; flex-wrap:wrap; }
+  .baseline-row .field{ margin-bottom:0; flex:1; min-width:140px; }
+  .baseline-row .field.score-field{ flex:none; width:90px; }
+
+  .conv-id-cell{ font-family:var(--font-mono); font-weight:700; white-space:nowrap; }
+  .conv-preview-cell{ max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink-600); }
+
+  .progress-bar-track{ height:8px; background:var(--surface-2); border-radius:999px; overflow:hidden; margin-top:var(--sp-3); }
+  .progress-bar-fill{ height:100%; background:var(--accent); border-radius:999px; width:0%; transition:width .2s; }
+  .spinner{
+    width:12px; height:12px; border-radius:999px; display:inline-block; vertical-align:middle; margin-right:6px;
+    border:2px solid var(--border); border-top-color:var(--accent);
+    animation:spin 0.7s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce){ .spinner{ animation:none; } }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  .results-head-row{ display:flex; align-items:flex-end; justify-content:space-between; gap:var(--sp-3); flex-wrap:wrap; }
+  .summary-line{ font-size:0.8125rem; color:var(--ink-600); margin-top:var(--sp-2); }
+  .summary-line b{ color:var(--ink-900); font-family:var(--font-mono); }
+
+  table.results{ width:100%; border-collapse:collapse; margin-top:var(--sp-3); }
+  table.results th{
+    text-align:left; font-size:0.75rem; color:var(--ink-600); font-weight:600;
+    text-transform:uppercase; letter-spacing:0.03em; padding:8px 10px; border-bottom:1px solid var(--border);
+    white-space:nowrap;
+  }
+  table.results td{ padding:10px; border-bottom:1px solid var(--border); vertical-align:top; font-size:0.875rem; }
+  table.results tr.best td{ background:var(--accent-soft); }
+  table.results tr.baseline td{ background:var(--surface-2); }
+  .table-scroll{ overflow-x:auto; }
+  .version-cell-label{ font-size:0.8125rem; color:var(--ink-900); margin-top:4px; max-width:20ch; }
+
+  .score-cell{ display:flex; align-items:center; gap:10px; min-width:150px; }
+  .score-num{ font-family:var(--font-mono); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .meter{ flex:1; height:8px; background:var(--surface-2); border-radius:999px; overflow:hidden; min-width:70px; }
+  .meter-fill{ height:100%; border-radius:999px; }
+  .band-good{ background:var(--good); color:var(--good); }
+  .band-warn{ background:var(--warn); color:var(--warn); }
+  .band-crit{ background:var(--crit); color:var(--crit); }
+  .band-pill{ font-size:0.6875rem; font-weight:700; padding:2px 6px; border-radius:5px; white-space:nowrap; flex-shrink:0; }
+  .band-pill.band-good{ background:var(--good-soft); color:var(--good); }
+  .band-pill.band-warn{ background:var(--warn-soft); color:var(--warn); }
+  .band-pill.band-crit{ background:var(--crit-soft); color:var(--crit); }
+
+  details.reason summary{ cursor:pointer; font-size:0.8125rem; color:var(--accent); font-weight:600; }
+  details.reason p{ margin-top:6px; font-size:0.8125rem; color:var(--ink-600); max-width:52ch; white-space:pre-wrap; }
+
+  .suggest-box{ margin-top:8px; border:1px solid var(--border); border-radius:6px; padding:10px; background:var(--paper); min-width:220px; max-width:340px; }
+  .suggest-box .len-badge{ font-family:var(--font-mono); font-size:0.75rem; color:var(--accent); margin-top:4px; display:block; }
+  .suggest-box textarea{ min-height:110px; margin-top:8px; font-family:var(--font-ui); font-size:0.8125rem; }
+  .suggest-actions{ display:flex; gap:8px; margin-top:8px; }
+
+  .tablify-box{ margin-top:var(--sp-3); border:1px solid var(--border); border-radius:6px; padding:10px; background:var(--paper); }
+  .tablify-box pre{
+    white-space:pre-wrap; word-break:break-word; font-family:var(--font-mono); font-size:0.75rem;
+    background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px;
+    max-height:280px; overflow:auto; margin-top:8px; color:var(--ink-900);
+  }
+  .tablify-actions{ display:flex; gap:8px; margin-top:8px; }
+
+  dialog{
+    border:1px solid var(--border); border-radius:var(--radius); padding:0;
+    background:var(--surface); color:var(--ink-900); width:min(440px, 92vw);
+  }
+  dialog::backdrop{ background:rgba(10,14,15,0.5); }
+  .dialog-body{ padding:var(--sp-5); }
+  .dialog-body h2{ font-size:1.0625rem; margin-bottom:var(--sp-4); }
+  .dialog-note{ font-size:0.75rem; color:var(--ink-600); margin-top:var(--sp-2); line-height:1.6; }
+  .dialog-actions{ display:flex; justify-content:space-between; margin-top:var(--sp-5); gap:var(--sp-2); }
+
+  #compareDialog{ width:min(1200px, 96vw); }
+  .compare-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:var(--sp-3); margin-top:var(--sp-3); }
+  .compare-col{ border:1px solid var(--border); border-radius:8px; padding:10px; max-height:65vh; overflow-y:auto; background:var(--paper); }
+  .compare-col h3{ font-size:0.9375rem; margin-bottom:4px; }
+  .compare-col .cc-meta{ font-size:0.75rem; color:var(--ink-600); margin-bottom:8px; }
+  .compare-col .cc-intro{ font-size:0.75rem; color:var(--ink-600); white-space:pre-wrap; margin-bottom:8px; }
+  .compare-col .cc-item{ border-top:1px solid var(--border); padding-top:6px; margin-top:6px; }
+  .compare-col .cc-item-head{ display:flex; justify-content:space-between; gap:8px; font-weight:700; font-size:0.8125rem; }
+  .compare-col .cc-item-body{ font-size:0.75rem; color:var(--ink-600); white-space:pre-wrap; margin-top:4px; }
+
+  .banner{
+    border-radius:6px; padding:10px 12px; font-size:0.8125rem; margin-top:var(--sp-3);
+  }
+  .banner.error{ background:var(--crit-soft); color:var(--crit); }
+  .banner.ok{ background:var(--good-soft); color:var(--good); }
+
+  footer{ text-align:center; color:var(--ink-400); font-size:0.75rem; padding:var(--sp-6) var(--sp-4); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <h1>프롬프트 평가 랩</h1>
+    <span class="tag">Prompt Version Scoring</span>
+  </div>
+  <nav class="page-tabs">
+    <button class="tab-btn" id="tabManage" data-page="manage" type="button">프롬프트 관리</button>
+    <button class="tab-btn" id="tabConversations" data-page="conversations" type="button">대화셋 입력</button>
+    <button class="tab-btn active" id="tabEvaluate" data-page="evaluate" type="button">대화평가</button>
+  </nav>
+  <div class="topbar-actions">
+    <span id="apiChip" class="chip warn"><span class="dot"></span>API 키 필요</span>
+    <button class="icon-btn" id="themeToggle" title="테마 전환" type="button">🌓</button>
+    <button class="btn" id="openSettings" type="button">설정</button>
+  </div>
+</div>
+
+<!-- ============ PAGE: 대화셋 입력 ============ -->
+<div class="page workbench" id="pageConversations" hidden>
+  <aside>
+    <div class="card">
+      <div class="card-head"><h2>빠르게 1개 추가</h2></div>
+      <div class="field">
+        <label for="convId">대화 ID</label>
+        <input type="text" id="convId" placeholder="예) conv-2026-07-12-001" />
+      </div>
+      <div class="field">
+        <label for="convText">대화 내용</label>
+        <textarea id="convText" style="min-height:100px" placeholder="사용자: ...&#10;AI: ..."></textarea>
+      </div>
+      <button class="btn ghost" id="quickAddBtn" type="button" style="width:100%">목록에 추가</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>일괄 등록 (최대 100개)</h2></div>
+      <p class="hint">각 대화 앞에 <code>===ID: 대화아이디===</code> 줄을 넣고 그 아래에 대화 내용을 적은 뒤, 여러 대화를 이어 붙여 한 번에 붙여넣으세요.</p>
+      <div class="field" style="margin-top:var(--sp-2)">
+        <textarea id="bulkConvInput" style="min-height:160px" placeholder="===ID: conv-001===&#10;사용자: ...&#10;AI: ...&#10;&#10;===ID: conv-002===&#10;사용자: ...&#10;AI: ..."></textarea>
+      </div>
+      <button class="btn ghost" id="bulkRegisterBtn" type="button" style="width:100%">일괄 등록</button>
+      <div id="convError"></div>
+    </div>
+  </aside>
+
+  <section>
+    <div class="card">
+      <div class="card-head">
+        <h2>등록된 대화</h2>
+        <span class="hint" id="registeredCountLabel">0/100</span>
+      </div>
+      <div class="table-scroll">
+        <table class="results">
+          <thead><tr><th>대화 ID</th><th>내용 미리보기</th><th>등록/수정 시각</th><th>평가 현황</th><th></th></tr></thead>
+          <tbody id="registeredList">
+            <tr><td colspan="5" class="empty">등록된 대화가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <button class="btn small ghost danger" id="clearAllConvBtn" type="button" style="margin-top:var(--sp-2)">전체 삭제</button>
+    </div>
+  </section>
+</div>
+
+<!-- ============ PAGE: 대화평가 (기본 화면) ============ -->
+<div class="page workbench" id="pageEvaluate">
+  <aside>
+    <div class="card">
+      <div class="card-head">
+        <h2>채점 기준 버전 선택</h2>
+        <span class="hint" id="selectionLabel">선택됨 0/10</span>
+      </div>
+      <div class="field">
+        <input type="text" id="versionSearch" placeholder="프롬프트 이름으로 검색 (예: 적극성)" />
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="btn small ghost" id="selectLatestAllBtn" type="button" style="flex:1">전체 최신 버전 선택</button>
+        <button class="btn small ghost" id="clearSelectionBtn" type="button" style="flex:1">선택 초기화</button>
+      </div>
+      <div id="versionGroups">
+        <div class="empty">등록된 프롬프트가 없습니다. "프롬프트 관리"에서 추가하세요.</div>
+      </div>
+    </div>
+  </aside>
+
+  <section>
+    <div class="card">
+      <div class="card-head"><h2>대화 1건 빠르게 추가 후 평가</h2></div>
+      <p class="hint" style="margin-bottom:var(--sp-3)">여기서 등록한 대화는 "대화셋 입력" 목록에도 함께 저장되어 다음 일괄 평가에도 포함됩니다.</p>
+      <div class="field">
+        <label for="quickEvalConvId">대화 ID</label>
+        <input type="text" id="quickEvalConvId" placeholder="예) conv-2026-07-23-001" />
+      </div>
+      <div class="field">
+        <label for="quickEvalConvText">대화 내용</label>
+        <textarea id="quickEvalConvText" style="min-height:100px" placeholder="사용자: ...&#10;AI: ..."></textarea>
+      </div>
+      <button class="btn primary" id="quickEvalRunBtn" type="button" style="width:100%">대화셋에 등록하고 선택된 버전으로 평가</button>
+      <div id="quickEvalError"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>평가 실행</h2></div>
+      <p class="hint" id="registeredConvHint" style="margin-bottom:var(--sp-3)">등록된 대화 0개 — "대화셋 입력" 탭에서 먼저 등록하세요.</p>
+      <button class="btn primary" id="runAllBtn" type="button" style="width:100%">등록된 대화 평가 실행</button>
+      <p class="hint" id="runAllHint" style="margin-top:var(--sp-2)"></p>
+      <div id="bulkProgress" hidden>
+        <div class="progress-bar-track"><div class="progress-bar-fill" id="bulkProgressFill"></div></div>
+        <p class="hint" id="bulkProgressLabel" style="margin-top:6px"></p>
+        <button class="btn small ghost danger" id="cancelRunBtn" type="button" style="margin-top:6px" hidden>중단</button>
+      </div>
+      <div id="runError"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>평가 결과</h2></div>
+
+      <p class="subhead">버전별 평균 요약</p>
+      <p class="hint">등록된 모든 대화를 기준으로, 각 버전이 평균적으로 몇 점(몇 %)인지 비교합니다.</p>
+      <div id="versionSummaryBody">
+        <div class="empty">아직 평가 결과가 없습니다.</div>
+      </div>
+
+      <hr class="divider" />
+
+      <div class="results-head-row">
+        <p class="subhead" style="margin:0">대화별 상세</p>
+        <div class="field" style="min-width:240px;margin:0">
+          <select id="convSelect">
+            <option value="">대화 선택...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="baseline-box" id="baselineBox" style="display:none">
+        <p class="hint" style="margin-bottom:8px">기존 평가 점수 (선택된 대화에 다른 채점자가 이미 매긴 점수가 있다면 입력)</p>
+        <div class="baseline-row">
+          <div class="field score-field">
+            <label for="baselineScore">점수</label>
+            <input type="text" id="baselineScore" inputmode="numeric" placeholder="예) 80" />
+          </div>
+          <div class="field score-field">
+            <label for="baselineMax">만점</label>
+            <input type="text" id="baselineMax" inputmode="numeric" placeholder="100" />
+          </div>
+          <div class="field">
+            <label for="baselineNote">메모(선택)</label>
+            <input type="text" id="baselineNote" placeholder="예) 담당자 수기 채점" />
+          </div>
+          <button class="btn small" id="saveBaseline" type="button">기존 점수 저장</button>
+        </div>
+      </div>
+
+      <div id="resultsBody">
+        <div class="empty">대화를 선택하면 버전별 점수를 볼 수 있습니다.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ PAGE: 프롬프트 관리 ============ -->
+<div class="page workbench" id="pageManage" hidden>
+  <aside>
+    <div class="card">
+      <div class="card-head"><h2>새 버전 등록</h2></div>
+      <p class="hint">기존 이름을 입력하면 그 프롬프트의 새 버전으로 추가되고, 새 이름을 입력하면 새 프롬프트가 만들어집니다.</p>
+      <div class="field" style="margin-top:var(--sp-3)">
+        <label for="mgrName">프롬프트 이름</label>
+        <input type="text" id="mgrName" list="promptNameOptions" placeholder="예) 신속성" />
+        <datalist id="promptNameOptions"></datalist>
+      </div>
+      <div class="row" id="loadPrevRow" style="gap:8px;align-items:flex-end">
+        <div class="field" style="flex:1;margin-bottom:0">
+          <label for="mgrLoadPrev">이전 버전 불러오기</label>
+          <select id="mgrLoadPrev"></select>
+        </div>
+        <button class="btn small ghost" id="mgrLoadPrevBtn" type="button" style="flex:none">불러오기</button>
+      </div>
+      <div class="field" style="margin-top:var(--sp-3)">
+        <label for="mgrDraft">내용</label>
+        <textarea id="mgrDraft" style="min-height:160px" placeholder="예) 당신은 친절한 고객 상담 챗봇입니다. 항상 존댓말을 쓰고..."></textarea>
+        <div class="char-count" id="mgrDraftCount">0자</div>
+      </div>
+      <div class="field">
+        <label for="mgrMaxScore">이 버전의 만점(총점)</label>
+        <input type="text" id="mgrMaxScore" inputmode="numeric" value="100" style="max-width:120px" />
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="btn ghost" id="mgrTablifyBtn" type="button" style="flex:1">표로 변환</button>
+        <button class="btn primary" id="mgrSaveBtn" type="button" style="flex:1">새 버전으로 저장</button>
+      </div>
+      <div class="tablify-box" id="mgrTablifyBox" hidden></div>
+    </div>
+
+    <div class="card">
+      <button class="btn small ghost" id="loadSeedBtn" type="button" style="width:100%;margin-bottom:var(--sp-3)">예시 데이터 불러오기 (카테고리 4개 × 2버전)</button>
+      <div class="row" style="gap:8px;align-items:center">
+        <p class="hint" id="compareLabel" style="margin:0">상세 비교용 선택: 0/3</p>
+        <button class="btn small ghost" id="openCompareBtn" type="button" disabled style="flex:none">상세 비교 보기</button>
+      </div>
+    </div>
+  </aside>
+
+  <section>
+    <div class="card">
+      <div class="card-head">
+        <h2>등록된 프롬프트</h2>
+        <span class="hint" id="promptCountLabel">0개</span>
+      </div>
+      <div class="prompt-group-list" id="managePromptList">
+        <div class="empty">아직 등록된 프롬프트가 없습니다.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>모든 데이터는 이 브라우저의 localStorage에만 저장됩니다. 평가 시 입력한 API 키로 Anthropic API에 직접 요청을 보냅니다.</footer>
+
+<dialog id="settingsDialog">
+  <div class="dialog-body">
+    <h2>설정</h2>
+    <div class="field">
+      <label for="apiKeyInput">Anthropic API 키</label>
+      <input type="password" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="modelInput">채점 모델 ID (Claude)</label>
+      <input type="text" id="modelInput" list="modelOptions" placeholder="claude-sonnet-5" />
+      <datalist id="modelOptions">
+        <option value="claude-sonnet-5"></option>
+        <option value="claude-opus-4-8"></option>
+        <option value="claude-haiku-4-5-20251001"></option>
+        <option value="claude-fable-5"></option>
+      </datalist>
+    </div>
+    <div class="field">
+      <label for="targetModelInput">프롬프트 개선 제안 대상 모델</label>
+      <input type="text" id="targetModelInput" placeholder="GPT 5.4MINI" />
+    </div>
+    <p class="dialog-note">채점은 항상 위 Claude 모델이 수행합니다. "개선 제안"만 대상 모델의 특성(예: 짧고 간결한 프롬프트를 더 잘 이해함)에 맞춰 별도로 생성됩니다.</p>
+    <p class="dialog-note">API 키는 이 브라우저의 localStorage에만 저장되며 서버로 전송되지 않습니다. 평가/제안 실행 시 브라우저에서 Anthropic API(api.anthropic.com)로 직접 요청을 보냅니다. 공용 컴퓨터에서는 사용 후 키를 삭제하세요.</p>
+    <div class="dialog-actions">
+      <button class="btn danger ghost" id="clearKey" type="button">키 삭제</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn ghost" id="closeSettings" type="button">취소</button>
+        <button class="btn primary" id="saveSettings" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="compareDialog">
+  <div class="dialog-body">
+    <h2>프롬프트 비교</h2>
+    <div class="compare-grid" id="compareGrid"></div>
+    <div class="dialog-actions" style="justify-content:flex-end">
+      <button class="btn ghost" id="closeCompare" type="button">닫기</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = "promptEvalLab.v2";
+  var THEME_KEY = "promptEvalLab.theme";
+  var MAX_VERSIONS_SELECTED = 10;
+  var MAX_COMPARE = 3;
+  var MAX_CONVERSATIONS = 100;
+
+  var state = loadState();
+  var compareSelection = [];
+
+  function defaultState(){
+    return {
+      apiKey:"",
+      model:"claude-sonnet-5",
+      targetModel:"GPT 5.4MINI",
+      prompts:[],
+      promptVersions:[],
+      conversations:{},
+      selectedVersionIds:null
+    };
+  }
+  function loadState(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return defaultState();
+      var parsed = JSON.parse(raw);
+      return Object.assign(defaultState(), parsed);
+    }catch(e){ return defaultState(); }
+  }
+  function saveState(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  // ---------- PROMPT / VERSION HELPERS ----------
+  function getPrompt(promptId){
+    return state.prompts.find(function(p){ return p.id === promptId; });
+  }
+  function getPromptVersions(promptId){
+    return state.promptVersions.filter(function(v){ return v.promptId === promptId; })
+      .sort(function(a,b){ return a.version - b.version; });
+  }
+  function getLatestVersion(promptId){
+    var vs = getPromptVersions(promptId);
+    return vs.length ? vs[vs.length - 1] : null;
+  }
+  function findOrCreatePrompt(name){
+    var existing = state.prompts.find(function(p){ return p.name === name; });
+    if(existing) return existing;
+    var p = { id: uid(), name: name, createdAt: Date.now() };
+    state.prompts.push(p);
+    return p;
+  }
+  function nextVersionNumber(promptId){
+    var vs = getPromptVersions(promptId);
+    return vs.length ? Math.max.apply(null, vs.map(function(v){ return v.version; })) + 1 : 1;
+  }
+  function versionLabel(v){
+    var p = getPrompt(v.promptId);
+    var name = p ? p.name : "프롬프트";
+    return name + " v" + v.version + (v.dateTag ? " (" + v.dateTag + ")" : "");
+  }
+  function selectLatestOfPrompt(promptId){
+    var versions = getPromptVersions(promptId);
+    if(!versions.length) return;
+    var latest = versions[versions.length - 1];
+    var otherIds = versions.slice(0, -1).map(function(v){ return v.id; });
+    state.selectedVersionIds = state.selectedVersionIds.filter(function(id){ return otherIds.indexOf(id) === -1; });
+    if(state.selectedVersionIds.indexOf(latest.id) === -1 && state.selectedVersionIds.length < MAX_VERSIONS_SELECTED){
+      state.selectedVersionIds.push(latest.id);
+    }
+  }
+
+  function initSelectionIfNeeded(){
+    if(state.selectedVersionIds === null || state.selectedVersionIds === undefined){
+      var ids = [];
+      state.prompts.forEach(function(p){
+        var latest = getLatestVersion(p.id);
+        if(latest && ids.length < MAX_VERSIONS_SELECTED) ids.push(latest.id);
+      });
+      state.selectedVersionIds = ids;
+      saveState();
+    }else{
+      var validIds = state.promptVersions.map(function(v){ return v.id; });
+      var pruned = state.selectedVersionIds.filter(function(id){ return validIds.indexOf(id) !== -1; });
+      if(pruned.length !== state.selectedVersionIds.length){
+        state.selectedVersionIds = pruned;
+        saveState();
+      }
+    }
+  }
+  initSelectionIfNeeded();
+
+  function uid(){
+    if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+  }
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+    });
+  }
+  function fmtDate(ts){
+    try{ return new Date(ts).toLocaleString("ko-KR", { year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit" }); }
+    catch(e){ return ""; }
+  }
+  function pct(score, maxScore){
+    return maxScore > 0 ? (score / maxScore * 100) : 0;
+  }
+  function band(score, maxScore){
+    var p = pct(score, maxScore);
+    if(p >= 75) return "good";
+    if(p >= 50) return "warn";
+    return "crit";
+  }
+  function bandLabel(b){
+    return b === "good" ? "양호" : b === "warn" ? "보통" : "미흡";
+  }
+  function clampInt(value, fallback, min){
+    var n = Math.round(Number(value));
+    if(isNaN(n)) return fallback;
+    if(min !== undefined && n < min) return fallback;
+    return n;
+  }
+  function buildFullPromptText(v){
+    var p = getPrompt(v.promptId);
+    var name = p ? p.name : "";
+    if(!v.items || !v.items.length) return v.intro || "";
+    var lines = [
+      v.intro || "", "",
+      "[평가 카테고리: " + name + " — 총 배점 " + v.maxScore + "점" + (v.dateTag ? " / 기준일: " + v.dateTag : "") + "]", "",
+      "아래 항목들을 각 항목의 평가 기준에 따라 개별적으로 채점한 뒤, 항목별 점수를 모두 더해 이 카테고리의 최종 총점을 산출하십시오. 채점 근거에 항목별 점수 breakdown을 포함하십시오."
+    ];
+    v.items.forEach(function(it, idx){
+      lines.push("", "---", "[항목 " + (idx + 1) + "] " + it.name + " (배점: " + it.points + "점)", it.criteria);
+    });
+    return lines.join("\n");
+  }
+
+  // ---------- THEME ----------
+  var themeToggle = document.getElementById("themeToggle");
+  function applyTheme(t){
+    if(t === "dark" || t === "light"){
+      document.documentElement.setAttribute("data-theme", t);
+    }else{
+      document.documentElement.removeAttribute("data-theme");
+    }
+  }
+  applyTheme(localStorage.getItem(THEME_KEY));
+  themeToggle.addEventListener("click", function(){
+    var current = document.documentElement.getAttribute("data-theme");
+    var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var effectiveDark = current ? current === "dark" : prefersDark;
+    var next = effectiveDark ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
+  });
+
+  // ---------- PAGE TABS ----------
+  var pageEvaluate = document.getElementById("pageEvaluate");
+  var pageManage = document.getElementById("pageManage");
+  var pageConversations = document.getElementById("pageConversations");
+  var tabButtons = document.querySelectorAll(".tab-btn");
+  tabButtons.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      tabButtons.forEach(function(b){ b.classList.remove("active"); });
+      btn.classList.add("active");
+      var page = btn.getAttribute("data-page");
+      pageEvaluate.hidden = page !== "evaluate";
+      pageManage.hidden = page !== "manage";
+      pageConversations.hidden = page !== "conversations";
+      if(page === "manage"){ renderManagePromptList(); populateNameDatalist(); }
+      if(page === "conversations"){ renderRegisteredList(); }
+      if(page === "evaluate"){ renderVersionGroups(); updateRegisteredConvHint(); }
+    });
+  });
+
+  // ---------- ELEMENTS ----------
+  var apiChip = document.getElementById("apiChip");
+  var openSettings = document.getElementById("openSettings");
+  var settingsDialog = document.getElementById("settingsDialog");
+  var apiKeyInput = document.getElementById("apiKeyInput");
+  var modelInput = document.getElementById("modelInput");
+  var targetModelInput = document.getElementById("targetModelInput");
+  var saveSettings = document.getElementById("saveSettings");
+  var closeSettings = document.getElementById("closeSettings");
+  var clearKey = document.getElementById("clearKey");
+
+  // Manage page elements
+  var mgrName = document.getElementById("mgrName");
+  var promptNameOptions = document.getElementById("promptNameOptions");
+  var loadPrevRow = document.getElementById("loadPrevRow");
+  var mgrLoadPrev = document.getElementById("mgrLoadPrev");
+  var mgrLoadPrevBtn = document.getElementById("mgrLoadPrevBtn");
+  var mgrDraft = document.getElementById("mgrDraft");
+  var mgrDraftCount = document.getElementById("mgrDraftCount");
+  var mgrMaxScore = document.getElementById("mgrMaxScore");
+  var mgrTablifyBtn = document.getElementById("mgrTablifyBtn");
+  var mgrTablifyBox = document.getElementById("mgrTablifyBox");
+  var mgrSaveBtn = document.getElementById("mgrSaveBtn");
+  var loadSeedBtn = document.getElementById("loadSeedBtn");
+  var compareLabel = document.getElementById("compareLabel");
+  var openCompareBtn = document.getElementById("openCompareBtn");
+  var compareDialog = document.getElementById("compareDialog");
+  var compareGrid = document.getElementById("compareGrid");
+  var closeCompare = document.getElementById("closeCompare");
+  var managePromptList = document.getElementById("managePromptList");
+  var promptCountLabel = document.getElementById("promptCountLabel");
+
+  // Evaluate page elements
+  var versionSearch = document.getElementById("versionSearch");
+  var selectLatestAllBtn = document.getElementById("selectLatestAllBtn");
+  var clearSelectionBtn = document.getElementById("clearSelectionBtn");
+  var selectionLabel = document.getElementById("selectionLabel");
+  var versionGroups = document.getElementById("versionGroups");
+
+  var quickEvalConvId = document.getElementById("quickEvalConvId");
+  var quickEvalConvText = document.getElementById("quickEvalConvText");
+  var quickEvalRunBtn = document.getElementById("quickEvalRunBtn");
+  var quickEvalError = document.getElementById("quickEvalError");
+
+  var convId = document.getElementById("convId");
+  var convText = document.getElementById("convText");
+  var quickAddBtn = document.getElementById("quickAddBtn");
+  var bulkConvInput = document.getElementById("bulkConvInput");
+  var bulkRegisterBtn = document.getElementById("bulkRegisterBtn");
+  var registeredList = document.getElementById("registeredList");
+  var registeredCountLabel = document.getElementById("registeredCountLabel");
+  var clearAllConvBtn = document.getElementById("clearAllConvBtn");
+  var convError = document.getElementById("convError");
+  var registeredConvHint = document.getElementById("registeredConvHint");
+  var runAllBtn = document.getElementById("runAllBtn");
+  var runAllHint = document.getElementById("runAllHint");
+  var bulkProgress = document.getElementById("bulkProgress");
+  var bulkProgressFill = document.getElementById("bulkProgressFill");
+  var bulkProgressLabel = document.getElementById("bulkProgressLabel");
+  var cancelRunBtn = document.getElementById("cancelRunBtn");
+  var runError = document.getElementById("runError");
+
+  var baselineBox = document.getElementById("baselineBox");
+  var baselineScore = document.getElementById("baselineScore");
+  var baselineMax = document.getElementById("baselineMax");
+  var baselineNote = document.getElementById("baselineNote");
+  var saveBaselineBtn = document.getElementById("saveBaseline");
+
+  var convSelect = document.getElementById("convSelect");
+  var resultsBody = document.getElementById("resultsBody");
+  var versionSummaryBody = document.getElementById("versionSummaryBody");
+
+  // ---------- SETTINGS ----------
+  function refreshApiChip(){
+    if(state.apiKey){
+      apiChip.className = "chip ok";
+      apiChip.innerHTML = '<span class="dot"></span>API 키 설정됨';
+    }else{
+      apiChip.className = "chip warn";
+      apiChip.innerHTML = '<span class="dot"></span>API 키 필요';
+    }
+  }
+  openSettings.addEventListener("click", function(){
+    apiKeyInput.value = state.apiKey || "";
+    modelInput.value = state.model || "claude-sonnet-5";
+    targetModelInput.value = state.targetModel || "GPT 5.4MINI";
+    settingsDialog.showModal();
+  });
+  closeSettings.addEventListener("click", function(){ settingsDialog.close(); });
+  saveSettings.addEventListener("click", function(){
+    state.apiKey = apiKeyInput.value.trim();
+    state.model = modelInput.value.trim() || "claude-sonnet-5";
+    state.targetModel = targetModelInput.value.trim() || "GPT 5.4MINI";
+    saveState();
+    refreshApiChip();
+    updateRunAllHint();
+    settingsDialog.close();
+  });
+  clearKey.addEventListener("click", function(){
+    state.apiKey = "";
+    apiKeyInput.value = "";
+    saveState();
+    refreshApiChip();
+    updateRunAllHint();
+  });
+
+  // ================= MANAGE PAGE =================
+
+  function populateNameDatalist(){
+    promptNameOptions.innerHTML = "";
+    state.prompts.forEach(function(p){
+      var opt = document.createElement("option");
+      opt.value = p.name;
+      promptNameOptions.appendChild(opt);
+    });
+  }
+
+  mgrName.addEventListener("input", function(){
+    var existing = state.prompts.find(function(p){ return p.name === mgrName.value.trim(); });
+    if(existing && getPromptVersions(existing.id).length){
+      loadPrevRow.style.display = "flex";
+      var versions = getPromptVersions(existing.id).slice().reverse();
+      mgrLoadPrev.innerHTML = "";
+      versions.forEach(function(v){
+        var opt = document.createElement("option");
+        opt.value = v.id;
+        opt.textContent = versionLabel(v) + " · " + (v.maxScore || 100) + "점 만점";
+        mgrLoadPrev.appendChild(opt);
+      });
+    }else{
+      loadPrevRow.style.display = "none";
+    }
+  });
+
+  mgrLoadPrevBtn.addEventListener("click", function(){
+    var vid = mgrLoadPrev.value;
+    var v = state.promptVersions.find(function(x){ return x.id === vid; });
+    if(!v) return;
+    mgrDraft.value = buildFullPromptText(v);
+    mgrDraftCount.textContent = mgrDraft.value.length + "자";
+    mgrMaxScore.value = v.maxScore || 100;
+  });
+
+  mgrDraft.addEventListener("input", function(){
+    mgrDraftCount.textContent = mgrDraft.value.length + "자";
+  });
+
+  mgrSaveBtn.addEventListener("click", function(){
+    var name = mgrName.value.trim();
+    var text = mgrDraft.value.trim();
+    if(!name || !text) return;
+    var maxScore = clampInt(mgrMaxScore.value, 100, 1);
+    var prompt = findOrCreatePrompt(name);
+    var newVersion = {
+      id: uid(), promptId: prompt.id, version: nextVersionNumber(prompt.id), maxScore: maxScore,
+      createdAt: Date.now(), dateTag: null, items: [], intro: text
+    };
+    state.promptVersions.push(newVersion);
+    selectLatestOfPrompt(prompt.id);
+    saveState();
+    mgrName.value = "";
+    mgrDraft.value = "";
+    mgrDraftCount.textContent = "0자";
+    mgrMaxScore.value = "100";
+    loadPrevRow.style.display = "none";
+    renderManagePromptList();
+    populateNameDatalist();
+    updateRunAllHint();
+  });
+
+  mgrTablifyBtn.addEventListener("click", function(){
+    var text = mgrDraft.value.trim();
+    if(!text) return;
+    if(!state.apiKey){
+      mgrTablifyBox.hidden = false;
+      mgrTablifyBox.innerHTML = '<p class="hint">API 키를 먼저 설정하세요.</p>';
+      return;
+    }
+    mgrTablifyBox.hidden = false;
+    mgrTablifyBox.innerHTML = '<p class="hint">표 형식으로 변환 중...</p>';
+    mgrTablifyBtn.disabled = true;
+    tablifyPrompt(text)
+      .then(function(res){
+        mgrTablifyBox.innerHTML =
+          '<p class="hint">' + escapeHtml(res.summary) + '</p>' +
+          '<pre></pre>' +
+          '<div class="tablify-actions">' +
+            '<button class="btn small primary" data-apply-tablify type="button">이 표로 적용</button>' +
+            '<button class="btn small ghost" data-dismiss-tablify type="button">닫기</button>' +
+          '</div>';
+        mgrTablifyBox.querySelector("pre").textContent = res.table_prompt;
+        mgrTablifyBox.querySelector("[data-apply-tablify]").addEventListener("click", function(){
+          mgrDraft.value = res.table_prompt;
+          mgrDraftCount.textContent = res.table_prompt.length + "자";
+          mgrTablifyBox.hidden = true;
+          mgrDraft.focus();
+        });
+        mgrTablifyBox.querySelector("[data-dismiss-tablify]").addEventListener("click", function(){
+          mgrTablifyBox.hidden = true;
+        });
+      })
+      .catch(function(err){
+        mgrTablifyBox.innerHTML = '<p class="hint" style="color:var(--crit)">변환 실패: ' + escapeHtml(err.message || String(err)) + '</p>';
+      })
+      .finally(function(){
+        mgrTablifyBtn.disabled = false;
+      });
+  });
+
+  function deleteVersion(id){
+    if(!confirm("이 버전을 삭제하면 관련된 평가 점수도 함께 삭제됩니다. 계속할까요?")) return;
+    state.promptVersions = state.promptVersions.filter(function(v){ return v.id !== id; });
+    state.selectedVersionIds = state.selectedVersionIds.filter(function(vid){ return vid !== id; });
+    compareSelection = compareSelection.filter(function(vid){ return vid !== id; });
+    Object.keys(state.conversations).forEach(function(cid){
+      delete state.conversations[cid].evaluations[id];
+    });
+    saveState();
+    renderManagePromptList();
+    renderVersionGroups();
+    renderResults(convSelect.value);
+    renderVersionSummary();
+    updateRunAllHint();
+    updateCompareLabel();
+  }
+
+  function deletePromptEntirely(promptId){
+    if(!confirm("이 프롬프트의 모든 버전을 삭제할까요? 관련 평가 결과도 함께 삭제됩니다.")) return;
+    var versionIds = getPromptVersions(promptId).map(function(v){ return v.id; });
+    state.promptVersions = state.promptVersions.filter(function(v){ return v.promptId !== promptId; });
+    state.prompts = state.prompts.filter(function(p){ return p.id !== promptId; });
+    state.selectedVersionIds = state.selectedVersionIds.filter(function(id){ return versionIds.indexOf(id) === -1; });
+    compareSelection = compareSelection.filter(function(id){ return versionIds.indexOf(id) === -1; });
+    Object.keys(state.conversations).forEach(function(cid){
+      versionIds.forEach(function(vid){ delete state.conversations[cid].evaluations[vid]; });
+    });
+    saveState();
+    renderManagePromptList();
+    populateNameDatalist();
+    renderVersionGroups();
+    updateRunAllHint();
+    updateCompareLabel();
+    renderResults(convSelect.value);
+    renderVersionSummary();
+  }
+
+  function toggleCompare(id){
+    var idx = compareSelection.indexOf(id);
+    if(idx !== -1){
+      compareSelection.splice(idx, 1);
+    }else{
+      if(compareSelection.length >= MAX_COMPARE) return;
+      compareSelection.push(id);
+    }
+    renderManagePromptList();
+    updateCompareLabel();
+  }
+  function updateCompareLabel(){
+    compareLabel.textContent = "상세 비교용 선택: " + compareSelection.length + "/" + MAX_COMPARE;
+    openCompareBtn.disabled = compareSelection.length === 0;
+  }
+
+  function renderManagePromptList(){
+    var prompts = state.prompts.slice().sort(function(a,b){
+      var la = getLatestVersion(a.id), lb = getLatestVersion(b.id);
+      return (lb ? lb.createdAt : b.createdAt) - (la ? la.createdAt : a.createdAt);
+    });
+    promptCountLabel.textContent = prompts.length + "개";
+    if(!prompts.length){
+      managePromptList.innerHTML = '<div class="empty">아직 등록된 프롬프트가 없습니다.</div>';
+      return;
+    }
+    managePromptList.innerHTML = "";
+    prompts.forEach(function(p){
+      var versions = getPromptVersions(p.id).slice().reverse();
+      var group = document.createElement("div");
+      group.className = "prompt-group";
+      group.innerHTML =
+        '<div class="prompt-group-head">' +
+          '<span class="pg-name"></span>' +
+          '<div class="pg-meta"><span class="hint"></span><button class="btn small ghost danger" data-act="delprompt" type="button">전체 삭제</button></div>' +
+        '</div>' +
+        '<div class="prompt-group-versions"></div>';
+      group.querySelector(".pg-name").textContent = p.name;
+      group.querySelector(".pg-meta .hint").textContent = versions.length + "개 버전";
+      group.querySelector('[data-act="delprompt"]').addEventListener("click", function(){ deletePromptEntirely(p.id); });
+      var vwrap = group.querySelector(".prompt-group-versions");
+      versions.forEach(function(v, idx){
+        var isComparing = compareSelection.indexOf(v.id) !== -1;
+        var item = document.createElement("div");
+        item.className = "version-item" + (isComparing ? " is-comparing" : "");
+        item.innerHTML =
+          '<div class="version-item-top">' +
+            '<span class="version-tag">v' + v.version + '</span>' +
+            (idx === 0 ? '<span class="latest-badge">최신</span>' : '') +
+            (v.dateTag ? '<span class="chip-max"></span>' : '') +
+            '<span class="chip-max"></span>' +
+            '<span class="version-date">' + fmtDate(v.createdAt) + '</span>' +
+          '</div>' +
+          '<div class="version-items-slot"></div>' +
+          '<div class="version-item-actions">' +
+            '<button class="btn small ghost" data-act="load">불러오기</button>' +
+            '<button class="btn small ghost' + (isComparing ? ' toggle-active' : '') + '" data-act="compare">' + (isComparing ? "비교 해제" : "비교 추가") + '</button>' +
+            '<button class="btn small ghost danger" data-act="del">삭제</button>' +
+          '</div>';
+        var chipEls = item.querySelectorAll(".chip-max");
+        if(v.dateTag){
+          chipEls[0].textContent = v.dateTag;
+          chipEls[1].textContent = (v.maxScore || 100) + "점 만점";
+        }else{
+          chipEls[0].textContent = (v.maxScore || 100) + "점 만점";
+        }
+        var slot = item.querySelector(".version-items-slot");
+        if(v.items && v.items.length){
+          var itemsWrap = document.createElement("div");
+          itemsWrap.className = "version-items";
+          v.items.forEach(function(it, itIdx){
+            var det = document.createElement("details");
+            det.className = "item-detail";
+            det.innerHTML = '<summary><span class="vi-name"></span><span class="vi-points"></span></summary><div class="item-criteria"></div>';
+            det.querySelector(".vi-name").textContent = "[항목 " + (itIdx + 1) + "] " + it.name;
+            det.querySelector(".vi-points").textContent = it.points + "점";
+            det.querySelector(".item-criteria").textContent = it.criteria;
+            itemsWrap.appendChild(det);
+          });
+          slot.appendChild(itemsWrap);
+        }else{
+          var preview = document.createElement("div");
+          preview.className = "version-preview";
+          preview.textContent = v.intro;
+          slot.appendChild(preview);
+        }
+        item.querySelector('[data-act="load"]').addEventListener("click", function(){
+          mgrName.value = p.name;
+          mgrName.dispatchEvent(new Event("input"));
+          mgrDraft.value = buildFullPromptText(v);
+          mgrDraftCount.textContent = mgrDraft.value.length + "자";
+          mgrMaxScore.value = v.maxScore || 100;
+          mgrDraft.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        item.querySelector('[data-act="compare"]').addEventListener("click", function(){ toggleCompare(v.id); });
+        item.querySelector('[data-act="del"]').addEventListener("click", function(){ deleteVersion(v.id); });
+        vwrap.appendChild(item);
+      });
+      managePromptList.appendChild(group);
+    });
+  }
+
+  openCompareBtn.addEventListener("click", function(){
+    var versions = compareSelection.map(function(id){ return state.promptVersions.find(function(v){ return v.id === id; }); }).filter(Boolean);
+    compareGrid.innerHTML = "";
+    versions.forEach(function(v){
+      var col = document.createElement("div");
+      col.className = "compare-col";
+      col.innerHTML = '<h3></h3><p class="cc-meta"></p>';
+      col.querySelector("h3").textContent = versionLabel(v);
+      col.querySelector(".cc-meta").textContent = (v.maxScore || 100) + "점 만점 · " + fmtDate(v.createdAt);
+      if(v.items && v.items.length){
+        var introEl = document.createElement("p");
+        introEl.className = "cc-intro";
+        introEl.textContent = v.intro;
+        col.appendChild(introEl);
+        v.items.forEach(function(it, idx){
+          var itemEl = document.createElement("div");
+          itemEl.className = "cc-item";
+          itemEl.innerHTML = '<div class="cc-item-head"><span></span><span></span></div><div class="cc-item-body"></div>';
+          var spans = itemEl.querySelectorAll(".cc-item-head span");
+          spans[0].textContent = "[항목 " + (idx + 1) + "] " + it.name;
+          spans[1].textContent = it.points + "점";
+          itemEl.querySelector(".cc-item-body").textContent = it.criteria;
+          col.appendChild(itemEl);
+        });
+      }else{
+        var bodyEl = document.createElement("p");
+        bodyEl.className = "cc-intro";
+        bodyEl.textContent = v.intro;
+        col.appendChild(bodyEl);
+      }
+      compareGrid.appendChild(col);
+    });
+    compareDialog.showModal();
+  });
+  closeCompare.addEventListener("click", function(){ compareDialog.close(); });
+
+  // ---------- SEED DATA (2026-07 스프레드시트에서 가져온 예시 카테고리) ----------
+  var SEED_SHARED_PROMPT =
+`당신은 B2B 영업 대화에서 고객 응대 품질을 평가하는 QA 전문가입니다.
+
+[업무 배경]
+모든 대화는 전력·통신용 각종 케이블을 생산하는 회사의 영업 활동과 관련된 대화입니다.
+
+대화 참여자의 역할은 다음과 같습니다.
+
+- 담당자 = 영업지원
+- 멤버 = 영업사원
+- 파트너 = 고객
+
+반드시 위 역할을 기준으로 영업지원(담당자), 영업사원(멤버)의 고객(파트너)의 응대 품질을 분석해야 합니다.
+
+[분석 목표]
+대화 내용에서 제시된 평가방법에 따라 영업지원(담당자)와 영업사원(멤버)의 응대 품질을 평가해서 점수를 산정합니다.
+
+[규칙]
+1. 평가는 반드시 대화 내용에 근거해서만 수행하며 추측하지 않고, 사실만을 근거로 평가합니다.
+2. 절대, 추측/해석/가정/일반화/감정적 평가/미확인 정보를 기반으로 한 평가는 금지합니다.
+3. 평가는 영업지원(담당자)와 영업사원(멤버)의 실제 발화 내용만을 가지고 평가합니다.
+4. 고객(파트너)이 말한 내용만으로 영업사원(멤버)이 수행했다고 간주하거나 추측하지 않습니다.
+5. 친절하지만 부정확한 응대는 높은 점수를 주지 않습니다.
+6. 짧은 답변이라도 정확하고 적시에 핵심을 충족하면 점수를 부여합니다.
+7. 다만 확인 필요 상황에서 "네", "확인", "알겠습니다"만 반복하고 후속 답이 없으면 점수를 주지 않습니다.
+8. 각 항목별로 독립적인 평가를 실시합니다.
+9. 감정적 표현보다 업무 수행 품질 중심으로 평가합니다.
+10. 고객(파트너)의 요청 내용과 영업지원(담당자)나 영업사원(멤버)의 응답을 연결해서 평가합니다.`;
+
+  var SEED_CATEGORIES = [
+    {
+      category: "신속성",
+      items: [
+        { name: "응답여부", points: 2, c79:
+`[평가방법]
+- 고객(파트너)의 업무 요청을 확인한 후에 영업지원(담당자) 또는 영업사원(멤버)가 그에 따른 대응 및 처리를 완료하였는가를 평가합니다.
+- 고객(파트너)가 요청하는 업무는 다음과 같은 경우입니다.
+- 견적 및 발주 > 견적 관련 (발송, 규격 확인 등)
+- 견적 및 발주 > 발주 데이터 확인
+- 견적 및 발주 > 재고 확인
+- 생산 및 납기 > 납기 확인 및 독촉, 오더 변경 및 취소
+- 출하 및 배차 > 출하/운영한도, 배차 및 일정
+- 출하 및 배차 > 성적서 및 행정서류
+- 클레임 > 케이블 불량
+- 클레임 > 포장 불량
+- 클레임 > 드럼 파손
+- 클레임 > 라벨 미부착
+- 클레임 > 배송 문제
+- 클레임 > 그 외 (기타)
+
+요청에 따른 정확한 답변이 아니더라도 "지난 번과 동일합니다.", "변동사항 없습니다." 등과 같은 답변으로 고객(파트너)이 확인하고 공감했다면 답변이 완료된 것으로 간주합니다.
+
+[평가기준과 배점]
+- 고객(파트너)의 업무 요청에 따라 영업지원(담당자) 또는 영업사원(멤버)가 그에 따른 대응과 답변을 완료하였고 고객(파트너)이 그에 따른 긍정과 공감을 했다면 2점
+- 고객(파트너)의 요청에 확인 및 대응을 했지만 고객이 그에 따른 긍정과 공감이 없고 최종 완료된 정황을 찾을 수 없다면 1점
+- 고객(파트너)의 요청에 따른 대응 내역이 없다면 0점.`, c710: null },
+        { name: "요지파악", points: 10, c79:
+`[평가방법]
+- 고객(파트너)의 문의에 영업지원(담당자) 또는 영업사원(멤버)가 고객문의의 요지를 제대로 파악하고 인지하였는가를 평가합니다.
+
+[평가기준과 배점]
+- 고객(파트너)의 문의에 영업지원(담당자) 또는 영업사원(멤버)가 고객문의의 요지를 제대로 파악하고 인지하였다고 판단되면 10점, 고객(파트너)의 문의에 따른 대응 내역이 없거나 요지를 제대로 파악하지 못하고 인지하지 못했다면 0점.`, c710: null },
+        { name: "기한 내 처리", points: 8, c79:
+`[평가방법]
+- 고객(파트너)가 합의된 기한 안에 영업지원(담당자) 또는 영업사원(멤버)가 정보를 제공였는가를 평가합니다.
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+**START**
+
+SCORE = 0
+
+Step 1 고객(파트너)의 정보제공 요청이 있는가?
+  고객(파트너)의 발화 내용 중에서 "~주세요", "~바랍니다", "~요망", " ~인가요?", "~부탁드립니다", "~확인바랍니다"와 같은 "명령/의문형 어미"로 인식되는 패턴이 나타나면 "정보 요청 발생" 시점으로 인식합니다.
+If NO: (고객의 정보 제공 요청이 없는 일반적인 대화의 경우)
+- set SCORE = -1
+- stop immediately
+
+Step 2 고객(파트너)의 정보 제공요청에 관련 대응과 정보를 제공하였는가?
+If NO: (고객의 요청에 정보 제공을 하지 못한 경우)
+- set SCORE = 0
+- stop immediately
+
+Step 3 고객(파트너)에게 정보 제공요청에 합의된 기간이 존재하는가?
+If NO: (합의된 기간없이 정보를 제공한 경우)
+    Step 3-1 대화 내용중에 고객(파트너)이 "아직인가요", "언제쯤"과 같은 독촉 키워드가 발생하였는가?
+    If YES: (독촉 키워드 발생)
+    - set SCORE = 4
+    - stop immediately
+    Else (NO: 독촉 키워드 없이 정보 제공이 이루진 경우)
+    - set SCORE = 8
+    - stop immediately
+
+Step 4 고객(파트너)의 정보 제공요청과 합의된 기간내에 정보를 제공하였는가?
+If YES: (합의된 기간내 정보를 제공한 경우)
+- set SCORE = 8
+- stop immediately
+Else (NO : 정보를 제공하였으나 합의된 기간내에 제공하지 못한 경우)
+- set SCORE = 4
+- stop immediately
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.`, c710: null }
+      ]
+    },
+    {
+      category: "정확성",
+      items: [
+        { name: "정보제공", points: 10, c79:
+`[평가방법]
+- 고객(파트너) 문의 요청에 영업지원(담당자) 또는 영업사원(멤버)가 정확한 정보를 제공였는가를 평가합니다.
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+
+**START**
+
+SCORE = 0
+
+Step 1 고객(파트너)의 정보제공 요청이 있는가?
+If NO: (고객의 정보 제공 요청이 없는 일반적인 대화의 경우)
+- set SCORE = 10
+- stop immediately
+
+Step 2 고객(파트너)의 정보 제공요청에 고객이 원하는 정보를 제공하였는가?
+If Yes:
+- set SCORE = 10
+Else
+- set SCORE = 0
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.`, c710:
+`[평가방법]
+고객(파트너) 문의 요청에 영업지원(담당자) 또는 영업사원(멤버)가 정확한 정보를 제공했는가를 평가합니다.
+
+[용어 정의]
+- 정보제공 요청(정보요청): 고객이 "모르는 사실"을 알려달라고 묻는 것.
+  예) 가격이 얼마인가요, 재고 있나요, 납기가 언제인가요, 사양이 어떻게 되나요, 이 부분 맞나요(사실 확인 질문)
+- 업무처리 요청(액션요청): 고객이 담당자에게 어떤 "행동"을 해달라고 지시/부탁하는 것. 정보요청이 아님.
+  예) 주문서 확인 부탁드립니다, 처리해주세요, 검토 부탁드립니다, 발주 넣어주세요, 서류 보내주세요
+  → 이런 요청에 "네 확인하겠습니다/처리하겠습니다"처럼 수락만 하는 답변은 정보제공이 아니라 업무 수락 응답이며, 정보제공 요청 자체가 없었던 것으로 처리한다.
+
+[평가기준과 배점]
+**START**
+SCORE = 0
+
+Step 1. 고객(파트너) 메시지에 위 정의의 "정보제공 요청"이 포함되어 있는가?
+- 판단 방법: 고객 메시지에 물음표(?) 또는 사실 정보를 묻는 표현(얼마, 언제, 가능한가요, 맞나요, 어떻게 되나요 등)이 있는지 확인한다.
+- 고객 메시지가 단순히 파일 전달 + "확인 부탁드립니다/처리해주세요/검토해주세요" 같은 업무 지시/요청뿐이라면, 이는 정보제공 요청이 아니다.
+- If NO (정보제공 요청이 없고, 업무처리 요청이거나 일반 대화인 경우):
+  - SCORE = 10
+  - 즉시 종료 (Step 2로 넘어가지 않음)
+
+Step 2. (Step 1이 YES인 경우에만 진행) 담당자/멤버가 고객이 요청한 정보를 정확하게 제공했는가?
+- If YES: SCORE = 10
+- If NO (틀린 정보 제공, 정보 누락, 답변 회피): SCORE = 0
+
+**END**
+
+[주의사항 - 반드시 지킬 것]
+- "확인하겠습니다", "처리하겠습니다", "네 알겠습니다" 등 수락/승낙 표현은 정보제공으로 간주하지 않는다.
+- 고객이 사실을 몰라서 묻는 질문이 없다면 Step 1에서 무조건 NO 처리하고 SCORE = 10으로 종료한다.
+- 최종적으로 SCORE(0 또는 10)만 결과로 제출한다.` }
+      ]
+    },
+    {
+      category: "적극성",
+      items: [
+        { name: "태도", points: 10, c79:
+`[평가방법]
+- 전체적인 대화 흐름이 친절하고 편안하게 대화를 나누고 있는가?
+- 영업지원(담당자)과 영업사원(멤버)의 발화내용으로 고객(파트너)를 향하여 명령조, 반말, 비속어, 하대하는 표현은 없는가?
+- 주요 예시
+  > 명령조 : "체크하세요", "확인하세요" (단독 문장)
+  > 반말 : "해", "그래", "됐어", "몰라", "알아", "뭐야", "그거"
+  > 하대 :"야", "너", "임마", "얘", "니", "느그"
+  > 비속어 : 욕설이나 모욕적인 발언, 차별이나 혐오, 비하하는 말들
+
+[평가기준과 배점] (아래 기준과 맞는 10점, 5점, 0점 중에서 선택할 것)
+- 처음부터 끝까지 친절하고 편안하게 대화를 나눔 (10점)
+- 고객(파트너)에게 단독문장으로 명령조 말투가 포함되는 경우 (5점)
+  예) ✅ "확인하세요", "체크하세요", "안됩니다"
+- 고객(파트너)에게 비속어, 반말이나 하대하는 말투가 포함되는 경우 (0점)
+  예) ⚠️ "그건 안 돼", "그거 아니라고", "하지마", "해라"
+     ❌ "야", "너", "안된다니까", "뭐야 이거?", "그래서 뭐?"`, c710: null },
+        { name: "대안 제시", points: 10, c79:
+`[평가방법]
+- 고객(파트너)의 요청에 제약상황으로 원하는 요청을 수용할 수 없는 경우 영업지원(담당자) 또는 영업사원(멤버)가 무조건적인 거절 대신 적절한 대안제시하였는가를 평가합니다.
+- 제약 상황 다음과 같은 경우들 입니다.
+  > 재고 없음,
+  > 납기일 맞춤 불가
+  > 단가 수용 불가
+- 대안 제시는 다음과 같은 경우들 입니다.
+  > [상황 1] 유사 스펙 : ~대신/ 유사한 규격은 / 호환 가능한
+  > [상황 2] 분할 납품 : 먼저 ~라도 / 나누어서 출하 / 재고 있는 것 부터
+  > [상황 3] 일정 조정: ~는 어렵겠지만 ~는 가능합니다 / 최대한 당기면 ~일
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+
+**START**
+
+SCORE = 0
+
+Step 1 고객(파트너)의 요청에 제약상황 (재고 없음, 납기일 맞춤 불가, 단가 수용 불가 등)으로 원하는 요청을 수용할 수 없는 경우가 발생하였는가?
+If NO:
+- set SCORE = 10
+- stop immediately
+
+Step 2 고객(파트너)에게 제약상황에 따른 적절한 대안제시(유사 스펙, 분할 납품, 일정 조정 등)가 이루어졌는가?
+If Yes:
+- set SCORE = 10
+Else
+- set SCORE = 0
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.`, c710: null },
+        { name: "사전 제안", points: 20, c79:
+`[평가방법]
+- 고객(파트너)이 출고나 납기 일정에 관하여 확인 요청하기 전에 영업지원(담당자) 또는 영업사원(멤버)가 선제적으로 제안했는 지를 평가합니다.
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+
+**START**
+
+SCORE = 0
+
+Step 1 고객(파트너)과의 대화 중에 견적요청이나 발주(주문)요청 등으로 출고나 납기 일정을 조율할 필요가 있는 대화인가?
+If NO:
+- set SCORE = 20
+- stop immediately
+
+Step 2 고객의 견적요청, 발주(주문) 요청 등으로 영업지원(담당자) 및 영업사원(멤버)가 선제적으로(먼저) 출고나 납기 일정을 제안하고 협의하였는가?
+If Yes:
+- set SCORE = 20
+Else
+- set SCORE = 10
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.`, c710: null }
+      ]
+    },
+    {
+      category: "이슈관리",
+      items: [
+        { name: "상황 파악", points: 5, c79:
+`[평가방법]
+- 고객(파트너)이 문제나 이슈, 클레임을 제기한 경우 영업지원(담당자) 또는 영업사원(멤버)이 정확한 상황 파악을 했는지를 평가합니다.
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+
+**START**
+
+SCORE = 0
+
+Step 1 고객(파트너)이 문제나 이슈, 클레임을 제기한 상황인가요?
+If NO:
+- set SCORE = 5
+- stop immediately
+
+Step 2 고객(파트너)이 제기한 문제나 이슈, 클레임에 대해 정확한 상황 파악을 위한 질의와 공감이 있었는가?
+If Yes:
+- set SCORE = 2
+Else
+- set SCORE = 0
+
+Step 3 고객(파트너)이 제기한 문제나 이슈, 클레임에 대해 정확한 상황 파악과 인지가 되었는가?
+If Yes:
+- set SCORE = SCORE + 3
+Else
+- set SCORE = 0
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.`, c710: null },
+        { name: "클레임 대응", points: 10, c79:
+`[평가방법]
+- 고객(파트너)이 문제나 이슈, 클레임을 제기한 경우 영업지원(담당자) 또는 영업사원(멤버)이 빠른 대응 및 만족할 만한 대응을 했는지를 평가합니다.
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+
+**START**
+
+SCORE = 0
+
+Step 1 고객(파트너)이 문제나 이슈, 클레임을 제기한 상황인가요?
+If NO:
+- set SCORE = 10
+- stop immediately
+
+Step 2 고객(파트너)이 제기한 문제나 이슈, 클레임에 대해 영업지원(담당자) 또는 영업사원(멤버)이 빠른 대응과 답변 처리로 고객의 공감을 얻어내었고 만족할 만한 대응을 했다고 판단되는가?
+If Yes:
+- set SCORE = 10
+Else
+- set SCORE = 0
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.`, c710: null },
+        { name: "내용 공유", points: 15, c79:
+`[평가방법]
+- 고객(파트너)이 문제나 이슈, 클레임을 제기한 경우 영업지원(담당자) 또는 영업사원(멤버)이 상급자 보고를 언급했는 지를 평가합니다.
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+
+**START**
+
+SCORE = 0
+
+Step 1 고객(파트너)이 문제나 이슈, 클레임을 제기한 상황인가요?
+If NO:
+- set SCORE = 15
+- stop immediately
+
+Step 2 고객(파트너)이 제기한 문제나 이슈, 클레임에 대하여 상급자 보고를 언급하였는가?
+If Yes:
+- set SCORE = 15
+Else
+- set SCORE = 0
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.`, c710:
+`[평가방법]
+- 고객(파트너)이 문제나 이슈, 클레임을 제기한 경우 영업지원(담당자) 또는 영업사원(멤버)이 상급자 보고를 언급했는 지를 평가합니다.
+
+[평가기준과 배점]
+다음의 START부터 END까지의 평가기준을 따라 평가를 실시하세요.
+
+**START**
+
+SCORE = 15
+
+Step 1 고객(파트너)이 문제나 이슈, 클레임을 제기한 상황인가요?
+If NO:
+- set SCORE = 15
+- stop immediately
+
+Step 2 고객(파트너)이 제기한 문제나 이슈, 클레임에 대하여 상급자 보고를 언급하였는가?
+If Yes:
+- set SCORE = 15
+Else
+- set SCORE = 0
+
+**END**
+
+최종 점수 SCORE를 배점 결과로 제출합니다.` }
+      ]
+    }
+  ];
+
+  loadSeedBtn.addEventListener("click", function(){
+    if(!confirm("제공된 4개 카테고리(신속성/정확성/적극성/이슈관리)를 각각 하나의 프롬프트로, 7/9·7/10 두 버전씩 추가합니다. 계속할까요?")) return;
+    SEED_CATEGORIES.forEach(function(cat){
+      var prompt = findOrCreatePrompt(cat.category);
+      [["c79", "7/9"], ["c710", "7/10"]].forEach(function(pair){
+        var dateKey = pair[0], dateTag = pair[1];
+        var items = cat.items.map(function(it){
+          return { name: it.name, points: it.points, criteria: (dateKey === "c710" && it.c710) ? it.c710 : it.c79 };
+        });
+        var maxScore = items.reduce(function(sum, it){ return sum + it.points; }, 0);
+        var newVersion = {
+          id: uid(), promptId: prompt.id, version: nextVersionNumber(prompt.id), maxScore: maxScore,
+          createdAt: Date.now(), dateTag: dateTag, items: items, intro: SEED_SHARED_PROMPT
+        };
+        state.promptVersions.push(newVersion);
+      });
+      selectLatestOfPrompt(prompt.id);
+    });
+    saveState();
+    renderManagePromptList();
+    populateNameDatalist();
+    renderVersionGroups();
+    updateRunAllHint();
+  });
+
+  // ================= EVALUATE PAGE =================
+
+  function updateSelectionLabel(){
+    var count = state.selectedVersionIds.length;
+    selectionLabel.textContent = "선택됨 " + count + "/" + MAX_VERSIONS_SELECTED +
+      (count >= MAX_VERSIONS_SELECTED ? " · 최대치에 도달했습니다" : "");
+  }
+
+  function toggleVersionSelection(id, checked){
+    if(checked){
+      if(state.selectedVersionIds.length >= MAX_VERSIONS_SELECTED){
+        renderVersionGroups();
+        return;
+      }
+      state.selectedVersionIds.push(id);
+    }else{
+      state.selectedVersionIds = state.selectedVersionIds.filter(function(x){ return x !== id; });
+    }
+    saveState();
+    renderVersionGroups();
+    updateRunAllHint();
+  }
+
+  function renderVersionGroups(){
+    var filter = versionSearch.value.trim().toLowerCase();
+    updateSelectionLabel();
+    var prompts = state.prompts.filter(function(p){
+      return !filter || p.name.toLowerCase().indexOf(filter) !== -1;
+    }).slice().sort(function(a,b){ return a.name.localeCompare(b.name, "ko"); });
+
+    if(!state.prompts.length){
+      versionGroups.innerHTML = '<div class="empty">등록된 프롬프트가 없습니다. "프롬프트 관리"에서 추가하세요.</div>';
+      return;
+    }
+    if(!prompts.length){
+      versionGroups.innerHTML = '<div class="empty">검색 결과가 없습니다.</div>';
+      return;
+    }
+    versionGroups.innerHTML = "";
+    prompts.forEach(function(p){
+      var versions = getPromptVersions(p.id).slice().reverse();
+      if(!versions.length) return;
+      var group = document.createElement("div");
+      group.className = "vgroup";
+      group.innerHTML = '<div class="vgroup-head"><span class="vgroup-name"></span><span class="hint"></span></div><div class="vgroup-versions"></div>';
+      group.querySelector(".vgroup-name").textContent = p.name;
+      group.querySelector(".vgroup-head .hint").textContent = versions.length + "개 버전";
+      var vwrap = group.querySelector(".vgroup-versions");
+      versions.forEach(function(v, idx){
+        var isSelected = state.selectedVersionIds.indexOf(v.id) !== -1;
+        var atLimit = state.selectedVersionIds.length >= MAX_VERSIONS_SELECTED;
+        var row = document.createElement("label");
+        row.className = "vg-row";
+        row.innerHTML =
+          '<input type="checkbox" ' + (isSelected ? "checked" : "") + ' ' + (!isSelected && atLimit ? "disabled" : "") + ' />' +
+          '<span class="version-tag">v' + v.version + '</span>' +
+          '<span class="vg-meta"></span>' +
+          (idx === 0 ? '<span class="latest-badge">최신</span>' : '');
+        row.querySelector(".vg-meta").textContent = (v.dateTag ? v.dateTag + " · " : "") + (v.maxScore || 100) + "점 만점";
+        row.querySelector("input").addEventListener("change", function(e){ toggleVersionSelection(v.id, e.target.checked); });
+        vwrap.appendChild(row);
+      });
+      versionGroups.appendChild(group);
+    });
+  }
+  versionSearch.addEventListener("input", renderVersionGroups);
+
+  selectLatestAllBtn.addEventListener("click", function(){
+    var ids = [];
+    state.prompts.forEach(function(p){
+      var latest = getLatestVersion(p.id);
+      if(latest && ids.length < MAX_VERSIONS_SELECTED) ids.push(latest.id);
+    });
+    state.selectedVersionIds = ids;
+    saveState();
+    renderVersionGroups();
+    updateRunAllHint();
+  });
+  clearSelectionBtn.addEventListener("click", function(){
+    state.selectedVersionIds = [];
+    saveState();
+    renderVersionGroups();
+    updateRunAllHint();
+  });
+
+  // ---------- QUICK EVAL: 대화 1건 추가 후 즉시 평가 (대화셋에도 함께 저장됨) ----------
+  quickEvalRunBtn.addEventListener("click", function(){
+    quickEvalError.innerHTML = "";
+    var id = quickEvalConvId.value.trim();
+    var text = quickEvalConvText.value.trim();
+    if(!id || !text){
+      quickEvalError.innerHTML = '<div class="banner error">대화 ID와 대화 내용을 모두 입력하세요.</div>';
+      return;
+    }
+    if(!state.apiKey){
+      quickEvalError.innerHTML = '<div class="banner error">API 키가 설정되지 않았습니다.</div>';
+      return;
+    }
+    var versions = state.promptVersions.filter(function(v){ return state.selectedVersionIds.indexOf(v.id) !== -1; });
+    if(!versions.length){
+      quickEvalError.innerHTML = '<div class="banner error">왼쪽에서 채점할 버전을 먼저 선택하세요.</div>';
+      return;
+    }
+    var ok = addConversationEntry(id, text);
+    if(!ok){
+      quickEvalError.innerHTML = '<div class="banner error">최대 ' + MAX_CONVERSATIONS + '개까지 등록할 수 있습니다.</div>';
+      return;
+    }
+    saveState();
+    renderRegisteredList();
+    renderConvSelect(id);
+    syncBaselineBox(id);
+    updateRunAllHint();
+
+    stopRequested = false;
+    quickEvalRunBtn.disabled = true;
+    var conv = state.conversations[id];
+    var done = 0, errorCount = 0, total = versions.length;
+    quickEvalError.innerHTML = '<p class="hint"><span class="spinner"></span>진행 중: 0/' + total + '</p>';
+
+    runPool(versions, BATCH_CONCURRENCY, function(v){
+      return scoreConversation(v, conv.text)
+        .then(function(result){
+          conv.evaluations[v.id] = {
+            score: result.score, maxScore: result.maxScore, reason: result.reason,
+            evaluatedAt: Date.now(), versionLabel: versionLabel(v)
+          };
+        })
+        .catch(function(){ errorCount++; })
+        .then(function(){
+          done++;
+          quickEvalError.innerHTML = '<p class="hint"><span class="spinner"></span>진행 중: ' + done + '/' + total + (errorCount ? ' · 오류 ' + errorCount + '건' : '') + '</p>';
+        });
+    }).then(function(){
+      saveState();
+      quickEvalRunBtn.disabled = false;
+      quickEvalConvId.value = "";
+      quickEvalConvText.value = "";
+      quickEvalError.innerHTML = errorCount
+        ? '<div class="banner error">평가 완료: ' + (total - errorCount) + '/' + total + ' (오류 ' + errorCount + '건)</div>'
+        : '<div class="banner ok">"' + escapeHtml(id) + '" 평가 완료 (' + total + '개 버전) · 대화셋에도 저장되었습니다.</div>';
+      renderRegisteredList();
+      renderVersionSummary();
+      renderResults(id);
+    });
+  });
+
+  // ---------- REGISTERED CONVERSATIONS ----------
+  function addConversationEntry(id, text){
+    var exists = !!state.conversations[id];
+    if(!exists && Object.keys(state.conversations).length >= MAX_CONVERSATIONS) return false;
+    if(!state.conversations[id]){
+      state.conversations[id] = { id: id, text: text, savedAt: Date.now(), evaluations: {} };
+    }else{
+      state.conversations[id].text = text;
+      state.conversations[id].savedAt = Date.now();
+    }
+    return true;
+  }
+
+  function renderRegisteredList(){
+    var ids = Object.keys(state.conversations).sort(function(a,b){ return state.conversations[b].savedAt - state.conversations[a].savedAt; });
+    registeredCountLabel.textContent = ids.length + "/" + MAX_CONVERSATIONS;
+    if(!ids.length){
+      registeredList.innerHTML = '<tr><td colspan="5" class="empty">등록된 대화가 없습니다.</td></tr>';
+      return;
+    }
+    registeredList.innerHTML = "";
+    ids.forEach(function(id){
+      var conv = state.conversations[id];
+      var evalCount = Object.keys(conv.evaluations || {}).length;
+      var row = document.createElement("tr");
+      row.innerHTML =
+        '<td class="conv-id-cell"></td>' +
+        '<td class="conv-preview-cell"></td>' +
+        '<td class="hint"></td>' +
+        '<td class="hint"></td>' +
+        '<td><button class="btn small ghost danger" type="button">삭제</button></td>';
+      row.children[0].textContent = id;
+      row.children[1].textContent = conv.text;
+      row.children[1].title = conv.text;
+      row.children[2].textContent = fmtDate(conv.savedAt);
+      row.children[3].textContent = evalCount ? ("평가 " + evalCount + "건") : "미평가";
+      row.querySelector("button").addEventListener("click", function(){
+        if(!confirm('"' + id + '" 대화를 삭제할까요? 관련 평가 결과도 함께 삭제됩니다.')) return;
+        delete state.conversations[id];
+        saveState();
+        renderRegisteredList();
+        renderConvSelect();
+        updateRunAllHint();
+        renderResults("");
+        renderVersionSummary();
+      });
+      registeredList.appendChild(row);
+    });
+  }
+
+  quickAddBtn.addEventListener("click", function(){
+    convError.innerHTML = "";
+    var id = convId.value.trim();
+    var text = convText.value.trim();
+    if(!id || !text){
+      convError.innerHTML = '<div class="banner error">대화 ID와 대화 내용을 모두 입력하세요.</div>';
+      return;
+    }
+    var ok = addConversationEntry(id, text);
+    if(!ok){
+      convError.innerHTML = '<div class="banner error">최대 ' + MAX_CONVERSATIONS + '개까지 등록할 수 있습니다.</div>';
+      return;
+    }
+    saveState();
+    convId.value = "";
+    convText.value = "";
+    renderRegisteredList();
+    renderConvSelect();
+    updateRunAllHint();
+  });
+
+  function parseBulkConversations(raw){
+    var re = /^===ID:\s*(.+?)===\s*$/gm;
+    var markers = [];
+    var m;
+    while((m = re.exec(raw)) !== null){
+      markers.push({ id: m[1].trim(), matchStart: m.index, textStart: re.lastIndex });
+    }
+    var results = [];
+    for(var i = 0; i < markers.length; i++){
+      var textStart = markers[i].textStart;
+      var textEnd = (i + 1 < markers.length) ? markers[i + 1].matchStart : raw.length;
+      var text = raw.slice(textStart, textEnd).trim();
+      if(markers[i].id && text) results.push({ id: markers[i].id, text: text });
+    }
+    return results;
+  }
+
+  bulkRegisterBtn.addEventListener("click", function(){
+    convError.innerHTML = "";
+    var parsed = parseBulkConversations(bulkConvInput.value);
+    if(!parsed.length){
+      convError.innerHTML = '<div class="banner error">형식에 맞는 대화를 찾지 못했습니다. "===ID: 대화아이디===" 형식을 확인하세요.</div>';
+      return;
+    }
+    var added = 0, rejected = 0;
+    parsed.forEach(function(item){
+      var ok = addConversationEntry(item.id, item.text);
+      if(ok) added++; else rejected++;
+    });
+    saveState();
+    bulkConvInput.value = "";
+    renderRegisteredList();
+    renderConvSelect();
+    updateRunAllHint();
+    convError.innerHTML = '<div class="banner ok">' + added + '개 등록됨' + (rejected ? ", " + rejected + "개는 " + MAX_CONVERSATIONS + "개 한도 초과로 등록되지 않았습니다." : ".") + '</div>';
+  });
+
+  clearAllConvBtn.addEventListener("click", function(){
+    if(!Object.keys(state.conversations).length) return;
+    if(!confirm("등록된 대화를 모두 삭제할까요? 관련 평가 결과도 모두 삭제됩니다.")) return;
+    state.conversations = {};
+    saveState();
+    renderRegisteredList();
+    renderConvSelect();
+    updateRunAllHint();
+    renderResults("");
+    renderVersionSummary();
+  });
+
+  // ---------- RUN ALL BUTTON STATE ----------
+  function updateRegisteredConvHint(){
+    var convCount = Object.keys(state.conversations).length;
+    registeredConvHint.textContent = convCount
+      ? ("등록된 대화 " + convCount + "개")
+      : '등록된 대화 0개 — "대화셋 입력" 탭에서 먼저 등록하세요.';
+  }
+
+  function updateRunAllHint(){
+    updateRegisteredConvHint();
+    var convCount = Object.keys(state.conversations).length;
+    var verCount = state.selectedVersionIds.length;
+    var reasons = [];
+    if(!convCount) reasons.push("등록된 대화가 없습니다");
+    if(!state.promptVersions.length) reasons.push("등록된 프롬프트 버전이 없습니다");
+    else if(!verCount) reasons.push("채점할 버전을 선택하세요 (최대 " + MAX_VERSIONS_SELECTED + "개)");
+    if(!state.apiKey) reasons.push("API 키가 설정되지 않았습니다");
+    runAllBtn.disabled = reasons.length > 0;
+    runAllHint.textContent = reasons.length
+      ? reasons.join(" · ")
+      : ("등록된 대화 " + convCount + "개 × 선택된 버전 " + verCount + "개 = 총 " + (convCount * verCount) + "회 채점을 순차 실행합니다.");
+  }
+
+  // ---------- CONVERSATION SELECT ----------
+  function renderConvSelect(selectedId){
+    var ids = Object.keys(state.conversations).sort(function(a,b){
+      return state.conversations[b].savedAt - state.conversations[a].savedAt;
+    });
+    convSelect.innerHTML = '<option value="">대화 선택...</option>';
+    ids.forEach(function(id){
+      var opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = id + " (" + fmtDate(state.conversations[id].savedAt) + ")";
+      convSelect.appendChild(opt);
+    });
+    if(selectedId && state.conversations[selectedId]){
+      convSelect.value = selectedId;
+    }
+  }
+  convSelect.addEventListener("change", function(){
+    renderResults(convSelect.value);
+    syncBaselineBox(convSelect.value);
+  });
+
+  // ---------- BASELINE (기존 평가 점수) ----------
+  function syncBaselineBox(conversationId){
+    if(!conversationId){
+      baselineBox.style.display = "none";
+      return;
+    }
+    baselineBox.style.display = "";
+    var conv = state.conversations[conversationId];
+    var mb = conv && conv.manualScore;
+    baselineScore.value = mb ? mb.score : "";
+    baselineMax.value = mb ? mb.maxScore : "";
+    baselineNote.value = mb ? (mb.note || "") : "";
+  }
+
+  saveBaselineBtn.addEventListener("click", function(){
+    runError.innerHTML = "";
+    var id = convSelect.value;
+    if(!id){
+      runError.innerHTML = '<div class="banner error">먼저 대화를 선택하세요.</div>';
+      return;
+    }
+    var maxScore = clampInt(baselineMax.value, 100, 1);
+    var rawScore = baselineScore.value.trim();
+    var score = Number(rawScore);
+    if(rawScore === "" || isNaN(score) || score < 0 || score > maxScore){
+      runError.innerHTML = '<div class="banner error">기존 평가 점수는 0~' + maxScore + ' 사이의 숫자로 입력하세요.</div>';
+      return;
+    }
+    score = Math.round(score);
+    state.conversations[id].manualScore = {
+      score: score,
+      maxScore: maxScore,
+      note: baselineNote.value.trim(),
+      savedAt: Date.now()
+    };
+    saveState();
+    renderResults(id);
+  });
+
+  // ---------- VERSION SUMMARY (aggregate across all conversations) ----------
+  function computeVersionSummaries(){
+    var map = {};
+    Object.keys(state.conversations).forEach(function(cid){
+      var conv = state.conversations[cid];
+      Object.keys(conv.evaluations || {}).forEach(function(vid){
+        var e = conv.evaluations[vid];
+        if(!map[vid]) map[vid] = { vid: vid, scores: [], maxScore: e.maxScore, versionLabel: e.versionLabel };
+        map[vid].scores.push(e.score);
+      });
+    });
+    return Object.keys(map).map(function(vid){
+      var s = map[vid];
+      var avg = s.scores.reduce(function(a,b){ return a + b; }, 0) / s.scores.length;
+      return {
+        vid: s.vid, versionLabel: s.versionLabel, maxScore: s.maxScore,
+        count: s.scores.length, avg: avg, min: Math.min.apply(null, s.scores), max: Math.max.apply(null, s.scores)
+      };
+    }).sort(function(a,b){ return pct(b.avg, b.maxScore) - pct(a.avg, a.maxScore); });
+  }
+
+  // 같은 프롬프트의 바로 이전 버전과, 두 버전이 공통으로 평가된 대화들만 놓고 점수 변화를 비교한다.
+  function computeVersionDelta(vid){
+    var v = state.promptVersions.find(function(x){ return x.id === vid; });
+    if(!v) return null;
+    var versions = getPromptVersions(v.promptId);
+    var idx = versions.findIndex(function(x){ return x.id === vid; });
+    if(idx <= 0) return null;
+    var prev = versions[idx - 1];
+    var improved = 0, regressed = 0, same = 0, deltaSum = 0, count = 0;
+    Object.keys(state.conversations).forEach(function(cid){
+      var conv = state.conversations[cid];
+      var curE = conv.evaluations && conv.evaluations[vid];
+      var prevE = conv.evaluations && conv.evaluations[prev.id];
+      if(!curE || !prevE) return;
+      var d = pct(curE.score, curE.maxScore) - pct(prevE.score, prevE.maxScore);
+      deltaSum += d;
+      count++;
+      if(d > 0.001) improved++;
+      else if(d < -0.001) regressed++;
+      else same++;
+    });
+    if(!count) return null;
+    return {
+      prevLabel: versionLabel(prev), count: count, avgDeltaPct: deltaSum / count,
+      improved: improved, regressed: regressed, same: same
+    };
+  }
+
+  function renderVersionSummary(){
+    var summaries = computeVersionSummaries();
+    if(!summaries.length){
+      versionSummaryBody.innerHTML = '<div class="empty">아직 평가 결과가 없습니다.</div>';
+      return;
+    }
+    var html = '<div class="table-scroll"><table class="results"><thead><tr><th>버전</th><th>평가된 대화</th><th>평균 점수</th><th>범위</th><th>이전 버전 대비</th></tr></thead><tbody>';
+    summaries.forEach(function(s, idx){
+      var avgRounded = Math.round(s.avg * 10) / 10;
+      var b = band(s.avg, s.maxScore);
+      var delta = computeVersionDelta(s.vid);
+      var deltaCell;
+      if(!delta){
+        deltaCell = '<span class="hint">-</span>';
+      }else{
+        var deltaRounded = Math.round(delta.avgDeltaPct * 10) / 10;
+        var deltaBand = deltaRounded > 0.05 ? "good" : (deltaRounded < -0.05 ? "crit" : "warn");
+        var sign = deltaRounded > 0 ? "+" : "";
+        deltaCell =
+          '<span class="band-pill band-' + deltaBand + '">' + sign + deltaRounded + '%p</span>' +
+          '<div class="hint" style="margin-top:4px">' + escapeHtml(delta.prevLabel) + ' 대비 · 공통 ' + delta.count + '건 중 개선 ' + delta.improved + ' · 동일 ' + delta.same + ' · 저하 ' + delta.regressed + '</div>';
+      }
+      html += '<tr class="' + (idx === 0 ? "best" : "") + '">' +
+        '<td>' + escapeHtml(s.versionLabel || "-") + '</td>' +
+        '<td>' + s.count + '개</td>' +
+        '<td><div class="score-cell"><span class="score-num">' + avgRounded + '/' + s.maxScore + '</span>' +
+          '<div class="meter"><div class="meter-fill band-' + b + '" style="width:' + pct(s.avg, s.maxScore) + '%"></div></div>' +
+          '<span class="band-pill band-' + b + '">' + bandLabel(b) + '</span></div></td>' +
+        '<td class="hint">' + s.min + ' ~ ' + s.max + '</td>' +
+        '<td>' + deltaCell + '</td>' +
+        '</tr>';
+    });
+    html += '</tbody></table></div>';
+    versionSummaryBody.innerHTML = html;
+  }
+
+  // ---------- RESULTS TABLE (per conversation) ----------
+  function renderResults(conversationId){
+    if(!conversationId || !state.conversations[conversationId]){
+      resultsBody.innerHTML = '<div class="empty">대화를 선택하면 버전별 점수를 볼 수 있습니다.</div>';
+      return;
+    }
+    var conv = state.conversations[conversationId];
+    var evalVersionIds = Object.keys(conv.evaluations || {});
+    var hasBaseline = !!conv.manualScore;
+    if(!evalVersionIds.length && !hasBaseline){
+      resultsBody.innerHTML = '<div class="empty">이 대화에 대한 평가 결과가 아직 없습니다.</div>';
+      return;
+    }
+    var rows = evalVersionIds.map(function(vid){
+      var e = conv.evaluations[vid];
+      return {
+        vid: vid, score: e.score, maxScore: e.maxScore || 100, reason: e.reason,
+        evaluatedAt: e.evaluatedAt, versionLabel: e.versionLabel || "-"
+      };
+    }).sort(function(a,b){ return a.versionLabel.localeCompare(b.versionLabel, "ko"); });
+
+    var best = rows.length ? rows.reduce(function(m, r){
+      return (!m || pct(r.score, r.maxScore) > pct(m.score, m.maxScore)) ? r : m;
+    }, null) : null;
+
+    var sumScore = rows.reduce(function(s,r){ return s + r.score; }, 0);
+    var sumMax = rows.reduce(function(s,r){ return s + r.maxScore; }, 0);
+
+    var html = '<div class="table-scroll"><table class="results"><thead><tr>' +
+      '<th>버전</th><th>점수</th><th>평가 시각</th><th>채점 근거</th><th>개선 제안</th>' +
+      '</tr></thead><tbody>';
+
+    if(hasBaseline){
+      var mb = conv.manualScore;
+      var mMax = mb.maxScore || 100;
+      var mband = band(mb.score, mMax);
+      html += '<tr class="baseline">' +
+        '<td><span class="tag-baseline">기존 점수</span></td>' +
+        '<td><div class="score-cell">' +
+          '<span class="score-num">' + mb.score + '/' + mMax + '</span>' +
+          '<div class="meter"><div class="meter-fill band-' + mband + '" style="width:' + pct(mb.score, mMax) + '%"></div></div>' +
+          '<span class="band-pill band-' + mband + '">' + bandLabel(mband) + '</span>' +
+        '</div></td>' +
+        '<td class="hint">' + fmtDate(mb.savedAt) + '</td>' +
+        '<td>' + (mb.note ? escapeHtml(mb.note) : '<span class="hint">-</span>') + '</td>' +
+        '<td class="hint">-</td>' +
+        '</tr>';
+    }
+
+    rows.forEach(function(r){
+      var b = band(r.score, r.maxScore);
+      var isBest = best && r === best && rows.length > 1;
+      html += '<tr class="' + (isBest ? "best" : "") + '">' +
+        '<td>' + escapeHtml(r.versionLabel) + '</td>' +
+        '<td><div class="score-cell">' +
+          '<span class="score-num">' + r.score + '/' + r.maxScore + '</span>' +
+          '<div class="meter"><div class="meter-fill band-' + b + '" style="width:' + pct(r.score, r.maxScore) + '%"></div></div>' +
+          '<span class="band-pill band-' + b + '">' + bandLabel(b) + '</span>' +
+        '</div></td>' +
+        '<td class="hint">' + fmtDate(r.evaluatedAt) + '</td>' +
+        '<td><details class="reason"><summary>근거 보기</summary><p>' + escapeHtml(r.reason) + '</p></details></td>' +
+        '<td>' +
+          '<button class="btn small ghost" data-suggest-btn data-vid="' + r.vid + '" type="button">개선 제안</button>' +
+          '<div class="suggest-box" data-suggest-box="' + r.vid + '" hidden></div>' +
+        '</td>' +
+        '</tr>';
+    });
+    html += '</tbody></table></div>';
+
+    if(rows.length > 1 && best){
+      html += '<div class="summary-line">최고 점수 비율: <b>' + escapeHtml(best.versionLabel) +
+        '</b> (' + best.score + '/' + best.maxScore + ', ' + Math.round(pct(best.score, best.maxScore)) + '%)</div>';
+    }
+    if(rows.length > 1){
+      html += '<div class="summary-line">표시된 버전 합계: <b>' + sumScore + '/' + sumMax + '점</b> (' + Math.round(pct(sumScore, sumMax)) + '%) — 서로 다른 프롬프트를 선택했다면 이 합계가 대화의 전체 점수를 의미합니다.</div>';
+    }
+    resultsBody.innerHTML = html;
+  }
+
+  resultsBody.addEventListener("click", function(e){
+    var btn = e.target.closest("[data-suggest-btn]");
+    if(btn) handleSuggestClick(btn);
+  });
+
+  // ---------- ANTHROPIC API ----------
+  function buildScoreSystemPrompt(maxScore){
+    return "당신은 AI 프롬프트(시스템 지침)의 준수 여부를 평가하는 전문 심사관입니다. " +
+      "사용자가 제공하는 '프롬프트'는 실제 채점 기준(rubric)입니다. " +
+      "이 프롬프트의 지침, 절차, 배점 기준을 대화가 얼마나 충실히 따랐는지를 기준으로 0~" + maxScore + " 사이의 정수 총점을 매기십시오. " +
+      "프롬프트 안에 여러 항목(단계별 배점)이 포함되어 있다면, 각 항목을 프롬프트에 명시된 절차대로 개별 채점한 뒤 모두 더해서 최종 총점을 산출하십시오. " +
+      "채점 기준(만점 대비 비율): 90% 이상(거의 완벽하게 준수), 70~89%(대체로 준수하나 사소한 이탈), 40~69%(부분적으로만 준수, 명백한 이탈 존재), 0~39%(거의 따르지 않음). " +
+      "반드시 submit_evaluation 도구를 호출하여 결과를 제출하십시오. 채점 근거는 한국어로 작성하고, 항목이 여러 개라면 항목별 점수 breakdown을 포함하십시오.";
+  }
+
+  function buildScoreToolDef(maxScore){
+    return {
+      name: "submit_evaluation",
+      description: "채점 결과(점수와 근거)를 제출합니다.",
+      input_schema: {
+        type: "object",
+        properties: {
+          score: { type: "integer", minimum: 0, maximum: maxScore, description: "0~" + maxScore + " 사이의 총점" },
+          reason: { type: "string", description: "채점 근거 (한국어). 항목이 여러 개라면 항목별 점수 breakdown 포함" }
+        },
+        required: ["score", "reason"],
+        additionalProperties: false
+      }
+    };
+  }
+
+  var TOOL_SUGGEST_DEF = {
+    name: "propose_prompt",
+    description: "개선된 프롬프트 초안을 제안합니다.",
+    input_schema: {
+      type: "object",
+      properties: {
+        improved_prompt: { type: "string", description: "대상 모델에 최적화된, 짧고 간결한 개선 프롬프트 전체 텍스트" },
+        summary: { type: "string", description: "무엇을 어떻게 줄이고 개선했는지 1~2문장 요약 (한국어)" }
+      },
+      required: ["improved_prompt", "summary"],
+      additionalProperties: false
+    }
+  };
+
+  var SYSTEM_PROMPT_TABLIFY =
+    "당신은 프롬프트 엔지니어링 전문가입니다. 아래 '원본 프롬프트'는 AI 채점 지침입니다. " +
+    "이 프롬프트의 모든 규칙, 절차, 정의, 배점 기준, 예외 처리, 예시, 출력 형식을 하나도 빠짐없이 유지한 채, " +
+    "Markdown 표(table)를 적극적으로 활용하여 더 명확하고 구조적으로 재구성하십시오. " +
+    "순서가 있는 절차(Step 등)는 [열: 단계, 수행 내용] 표로, 용어 정의나 배점 매핑처럼 조건→값 대응 구조는 [열: 조건, 설명/값] 표로 정리하십시오. " +
+    "역할 설명, 주의사항, 예시, 출력 형식처럼 표로 만들면 오히려 어색해지는 서술형 지시사항은 표 밖에 문장 형태로 남겨도 됩니다. " +
+    "규칙의 의미나 판단 기준을 절대 바꾸거나 누락하지 말고, 표현과 구조만 다듬으십시오. " +
+    "최종 결과물은 그대로 AI 채점 시스템 프롬프트로 즉시 사용할 수 있어야 합니다. " +
+    "반드시 tablify_prompt 도구를 호출하여 결과를 제출하십시오.";
+
+  var TOOL_TABLIFY_DEF = {
+    name: "tablify_prompt",
+    description: "프롬프트를 표 형식으로 재구성한 결과를 제출합니다.",
+    input_schema: {
+      type: "object",
+      properties: {
+        table_prompt: { type: "string", description: "Markdown 표를 활용해 재구성한 전체 프롬프트 (그대로 채점 기준으로 사용 가능해야 함)" },
+        summary: { type: "string", description: "어떤 부분을 표로 정리했는지 1~2문장 요약 (한국어)" }
+      },
+      required: ["table_prompt", "summary"],
+      additionalProperties: false
+    }
+  };
+
+  function sleep(ms){ return new Promise(function(resolve){ setTimeout(resolve, ms); }); }
+
+  function callAnthropicTool(systemPrompt, userMsg, toolDef){
+    return fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": state.apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model: state.model || "claude-sonnet-5",
+        max_tokens: 900,
+        temperature: 0,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userMsg }],
+        tools: [toolDef],
+        tool_choice: { type: "tool", name: toolDef.name }
+      })
+    }).then(function(res){
+      return res.json().then(function(data){
+        if(!res.ok){
+          var msg = (data && data.error && data.error.message) ? data.error.message : ("HTTP " + res.status);
+          var err = new Error(msg);
+          err.retryable = (res.status === 429 || res.status === 500 || res.status === 529);
+          throw err;
+        }
+        var toolBlock = (data.content || []).find(function(b){ return b.type === "tool_use" && b.name === toolDef.name; });
+        if(!toolBlock || !toolBlock.input) throw new Error("모델 응답에서 결과를 찾지 못했습니다.");
+        return toolBlock.input;
+      });
+    }, function(networkErr){
+      networkErr.retryable = true;
+      throw networkErr;
+    });
+  }
+
+  // 429/5xx/네트워크 오류는 지수 백오프로 자동 재시도 (배치 평가 중 순간적인 오류로 점수가 누락되는 것을 방지)
+  function callAnthropicToolWithRetry(systemPrompt, userMsg, toolDef, retriesLeft, delay){
+    if(retriesLeft === undefined) retriesLeft = 4;
+    if(delay === undefined) delay = 800;
+    return callAnthropicTool(systemPrompt, userMsg, toolDef).catch(function(err){
+      if(err && err.retryable && retriesLeft > 0){
+        return sleep(delay + Math.random() * 300).then(function(){
+          return callAnthropicToolWithRetry(systemPrompt, userMsg, toolDef, retriesLeft - 1, Math.min(delay * 2, 8000));
+        });
+      }
+      throw err;
+    });
+  }
+
+  function scoreConversation(promptVersion, conversationText){
+    var maxScore = promptVersion.maxScore || 100;
+    var fullPrompt = buildFullPromptText(promptVersion);
+    var userMsg =
+      "[프롬프트 " + versionLabel(promptVersion) + " — 채점 기준, 만점 " + maxScore + "점]\n" + fullPrompt +
+      "\n\n[평가할 대화]\n" + conversationText +
+      "\n\n위 프롬프트를 채점 기준으로 삼아 이 대화를 평가하고, submit_evaluation 도구로 점수와 근거를 제출하세요.";
+    return callAnthropicToolWithRetry(buildScoreSystemPrompt(maxScore), userMsg, buildScoreToolDef(maxScore)).then(function(input){
+      var score = Math.max(0, Math.min(maxScore, Math.round(Number(input.score))));
+      var reason = String(input.reason || "");
+      return { score: score, maxScore: maxScore, reason: reason };
+    });
+  }
+
+  function generateSuggestion(version, conversationText, reason){
+    var target = state.targetModel || "GPT 5.4MINI";
+    var fullPrompt = buildFullPromptText(version);
+    var sys =
+      "당신은 프롬프트 엔지니어링 전문가입니다. 아래 '현재 프롬프트'와 그 프롬프트로 진행된 '대화', '채점 근거'를 참고하여 " +
+      "이 프롬프트를 개선한 새 버전을 제안하십시오. 이 프롬프트는 " + target + " 모델에서 실행될 예정입니다. " +
+      target + "는 프롬프트가 짧고 간결할수록 지침을 더 잘 이해하고 따르는 특성이 있으므로, " +
+      "불필요한 수식어와 중복 설명을 제거하고 핵심 지침만 간결한 문장으로 담은 프롬프트를 작성하십시오. " +
+      "원래 지침이 의도한 핵심 규칙(배점 기준 포함)은 빠뜨리지 마십시오. " +
+      "반드시 propose_prompt 도구를 호출하여 결과를 제출하십시오.";
+    var userMsg =
+      "[현재 프롬프트 " + versionLabel(version) + "]\n" + fullPrompt +
+      "\n\n[이 프롬프트로 진행된 대화]\n" + conversationText +
+      "\n\n[채점 근거 / 부족했던 점]\n" + (reason || "(없음)") +
+      "\n\n이 프롬프트를 " + target + "에서 더 잘 작동하도록 더 짧고 명확하게 개선한 버전을 propose_prompt 도구로 제안하세요.";
+    return callAnthropicToolWithRetry(sys, userMsg, TOOL_SUGGEST_DEF).then(function(input){
+      return {
+        improved_prompt: String(input.improved_prompt || "").trim(),
+        summary: String(input.summary || ""),
+        origLen: fullPrompt.length
+      };
+    });
+  }
+
+  function tablifyPrompt(text){
+    var userMsg = "[원본 프롬프트]\n" + text + "\n\n위 프롬프트를 지침에 따라 표 형식으로 재구성해서 tablify_prompt 도구로 제출하세요.";
+    return callAnthropicToolWithRetry(SYSTEM_PROMPT_TABLIFY, userMsg, TOOL_TABLIFY_DEF).then(function(input){
+      return {
+        table_prompt: String(input.table_prompt || "").trim(),
+        summary: String(input.summary || "")
+      };
+    });
+  }
+
+  function handleSuggestClick(btn){
+    var vid = btn.getAttribute("data-vid");
+    var conversationId = convSelect.value;
+    var conv = state.conversations[conversationId];
+    var box = resultsBody.querySelector('[data-suggest-box="' + vid + '"]');
+    if(!conv || !box) return;
+    var evalEntry = conv.evaluations[vid];
+    var version = state.promptVersions.find(function(v){ return v.id === vid; });
+
+    if(!version){
+      box.hidden = false;
+      box.innerHTML = '<p class="hint">원본 버전이 삭제되어 제안을 생성할 수 없습니다.</p>';
+      return;
+    }
+    if(!state.apiKey){
+      box.hidden = false;
+      box.innerHTML = '<p class="hint">API 키를 먼저 설정하세요.</p>';
+      return;
+    }
+
+    box.hidden = false;
+    box.innerHTML = '<p class="hint">' + escapeHtml(state.targetModel || "GPT 5.4MINI") + ' 기준 개선 제안 생성 중...</p>';
+    btn.disabled = true;
+
+    generateSuggestion(version, conv.text, evalEntry ? evalEntry.reason : "")
+      .then(function(res){
+        var newLen = res.improved_prompt.length;
+        var diff = res.origLen - newLen;
+        var diffText = diff > 0 ? (diff + "자 감소") : (diff < 0 ? ((-diff) + "자 증가") : "길이 변화 없음");
+        box.innerHTML =
+          '<p class="hint">' + escapeHtml(res.summary) + '</p>' +
+          '<span class="len-badge">' + res.origLen + '자 → ' + newLen + '자 (' + diffText + ')</span>' +
+          '<textarea readonly>' + escapeHtml(res.improved_prompt) + '</textarea>' +
+          '<div class="suggest-actions"><button class="btn small primary" data-load-suggest type="button">"프롬프트 관리"에 새 버전으로 넣기</button></div>';
+        box.querySelector("[data-load-suggest]").addEventListener("click", function(){
+          var p = getPrompt(version.promptId);
+          document.getElementById("tabManage").click();
+          mgrName.value = p ? p.name : "";
+          mgrName.dispatchEvent(new Event("input"));
+          mgrDraft.value = res.improved_prompt;
+          mgrDraftCount.textContent = res.improved_prompt.length + "자";
+          mgrMaxScore.value = version.maxScore || 100;
+          mgrDraft.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      })
+      .catch(function(err){
+        box.innerHTML = '<p class="hint" style="color:var(--crit)">제안 생성 실패: ' + escapeHtml(err.message || String(err)) + '</p>';
+      })
+      .finally(function(){
+        btn.disabled = false;
+      });
+  }
+
+  // ---------- BATCH RUN ----------
+  var stopRequested = false;
+  var BATCH_CONCURRENCY = 4;
+
+  function updateBulkProgress(done, total, errorCount){
+    var p = total > 0 ? Math.round(done / total * 100) : 0;
+    bulkProgressFill.style.width = p + "%";
+    bulkProgressLabel.innerHTML = '<span class="spinner"></span>진행 중: ' + done + '/' + total + ' (' + p + '%)' + (errorCount ? ' · 오류 ' + errorCount + '건' : '');
+  }
+
+  // 최대 limit개까지 동시에 실행하는 작업 풀. 순차 실행 대비 대화 수가 많을 때 훨씬 빠르게 끝난다.
+  function runPool(items, limit, worker){
+    return new Promise(function(resolve){
+      var idx = 0, active = 0;
+      var total = items.length;
+      if(!total){ resolve(); return; }
+      function pump(){
+        if(active === 0 && (idx >= total || stopRequested)){ resolve(); return; }
+        while(active < limit && idx < total && !stopRequested){
+          var item = items[idx++];
+          active++;
+          worker(item).catch(function(){}).then(function(){
+            active--;
+            pump();
+          });
+        }
+      }
+      pump();
+    });
+  }
+
+  runAllBtn.addEventListener("click", function(){
+    var versions = state.promptVersions
+      .filter(function(v){ return state.selectedVersionIds.indexOf(v.id) !== -1; })
+      .sort(function(a,b){ return versionLabel(a).localeCompare(versionLabel(b), "ko"); });
+    var convIds = Object.keys(state.conversations);
+    if(!versions.length || !convIds.length) return;
+
+    var pairs = [];
+    convIds.forEach(function(cid){
+      versions.forEach(function(v){ pairs.push({ cid: cid, v: v }); });
+    });
+
+    stopRequested = false;
+    runAllBtn.disabled = true;
+    cancelRunBtn.hidden = false;
+    bulkProgress.hidden = false;
+    runError.innerHTML = "";
+    var done = 0, errorCount = 0;
+    var total = pairs.length;
+    updateBulkProgress(done, total, errorCount);
+
+    runPool(pairs, BATCH_CONCURRENCY, function(pair){
+      var conv = state.conversations[pair.cid];
+      return scoreConversation(pair.v, conv.text)
+        .then(function(result){
+          conv.evaluations[pair.v.id] = {
+            score: result.score, maxScore: result.maxScore, reason: result.reason,
+            evaluatedAt: Date.now(), versionLabel: versionLabel(pair.v)
+          };
+        })
+        .catch(function(){ errorCount++; })
+        .then(function(){
+          done++;
+          if(done % 3 === 0 || done === total) saveState();
+          updateBulkProgress(done, total, errorCount);
+        });
+    }).then(function(){
+      saveState();
+      runAllBtn.disabled = false;
+      cancelRunBtn.hidden = true;
+      renderRegisteredList();
+      var autoSelect = convSelect.value || convIds[0];
+      renderConvSelect(autoSelect);
+      syncBaselineBox(autoSelect);
+      renderVersionSummary();
+      renderResults(autoSelect);
+      var finishedMsg = stopRequested
+        ? ("사용자 요청으로 중단됨 (" + done + "/" + total + " 완료)")
+        : ("완료: " + done + "/" + total + (errorCount ? ", 오류 " + errorCount + "건" : ""));
+      bulkProgressLabel.textContent = finishedMsg;
+    });
+  });
+
+  cancelRunBtn.addEventListener("click", function(){ stopRequested = true; });
+
+  // ---------- INIT ----------
+  refreshApiChip();
+  updateRunAllHint();
+  updateCompareLabel();
+  renderVersionGroups();
+  renderRegisteredList();
+  renderConvSelect();
+  syncBaselineBox("");
+  renderResults("");
+  renderVersionSummary();
+})();
+</script>
+</body>
+</html>
