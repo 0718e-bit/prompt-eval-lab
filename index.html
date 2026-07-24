@@ -229,6 +229,11 @@
   .pg-meta{ display:flex; align-items:center; gap:8px; }
   .prompt-group-versions{ display:flex; flex-direction:column; gap:8px; }
 
+  .group-compare-panel{ margin-top:var(--sp-3); padding-top:var(--sp-3); border-top:1px dashed var(--border); }
+  .group-compare-panel[hidden]{ display:none; }
+  .group-compare-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:var(--sp-2); }
+  .group-compare-head h4{ font-size:0.9375rem; font-weight:800; }
+
   .version-item{
     border:1px solid var(--border); border-radius:6px; padding:10px;
     display:flex; flex-direction:column; gap:6px;
@@ -341,7 +346,6 @@
   .dialog-note{ font-size:0.75rem; color:var(--ink-600); margin-top:var(--sp-2); line-height:1.6; }
   .dialog-actions{ display:flex; justify-content:space-between; margin-top:var(--sp-5); gap:var(--sp-2); }
 
-  #compareDialog{ width:min(1200px, 96vw); }
   .compare-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:var(--sp-3); margin-top:var(--sp-3); }
   .compare-col{ border:1px solid var(--border); border-radius:8px; padding:10px; max-height:65vh; overflow-y:auto; background:var(--paper); }
   .compare-col h3{ font-size:0.9375rem; margin-bottom:4px; }
@@ -351,7 +355,6 @@
   .compare-col .cc-item-head{ display:flex; justify-content:space-between; gap:8px; font-weight:700; font-size:0.8125rem; }
   .compare-col .cc-item-body{ font-size:0.75rem; color:var(--ink-600); white-space:pre-wrap; margin-top:4px; }
 
-  #diffDialog{ width:min(1100px, 96vw); }
   .diff-grid{ display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4); margin-top:var(--sp-3); }
   @media (max-width:720px){ .diff-grid{ grid-template-columns:1fr; } }
   .diff-col{ border:1px solid var(--border); border-radius:8px; padding:12px; max-height:65vh; overflow-y:auto; background:var(--paper); }
@@ -624,30 +627,6 @@
   </div>
 </dialog>
 
-<dialog id="compareDialog">
-  <div class="dialog-body">
-    <h2>프롬프트 비교</h2>
-    <div class="compare-grid" id="compareGrid"></div>
-    <div class="dialog-actions" style="justify-content:flex-end">
-      <button class="btn ghost" id="closeCompare" type="button">닫기</button>
-    </div>
-  </div>
-</dialog>
-
-<dialog id="diffDialog">
-  <div class="dialog-body">
-    <h2>버전 변경사항 비교</h2>
-    <div class="diff-legend">
-      <span><strong class="diff-add">추가된 내용</strong></span>
-      <span><del class="diff-del">삭제된 내용</del></span>
-    </div>
-    <div class="diff-grid" id="diffGrid"></div>
-    <div class="dialog-actions" style="justify-content:flex-end">
-      <button class="btn ghost" id="closeDiff" type="button">닫기</button>
-    </div>
-  </div>
-</dialog>
-
 <script>
 (function(){
   "use strict";
@@ -850,19 +829,64 @@
     });
     return { oldHtml: oldHtml, newHtml: newHtml };
   }
-  function openDiffDialog(oldVersion, newVersion){
+  // panelEl은 해당 프롬프트 카테고리 카드 안에 있는 .group-compare-panel — 팝업 대신 그 영역 안에 바로 표시한다.
+  function renderDiffInline(panelEl, oldVersion, newVersion){
     var diff = buildDiffHtml(buildFullPromptText(oldVersion), buildFullPromptText(newVersion));
-    diffGrid.innerHTML =
-      '<div class="diff-col"><h3></h3><p class="dc-meta"></p><div class="diff-text"></div></div>' +
-      '<div class="diff-col"><h3></h3><p class="dc-meta"></p><div class="diff-text"></div></div>';
-    var cols = diffGrid.querySelectorAll(".diff-col");
+    panelEl.innerHTML =
+      '<div class="group-compare-head"><h4>달라진점 비교</h4><button class="btn small ghost" data-act="closepanel" type="button">닫기</button></div>' +
+      '<div class="diff-legend"><span><strong class="diff-add">추가된 내용</strong></span><span><del class="diff-del">삭제된 내용</del></span></div>' +
+      '<div class="diff-grid">' +
+        '<div class="diff-col"><h3></h3><p class="dc-meta"></p><div class="diff-text"></div></div>' +
+        '<div class="diff-col"><h3></h3><p class="dc-meta"></p><div class="diff-text"></div></div>' +
+      '</div>';
+    var cols = panelEl.querySelectorAll(".diff-col");
     cols[0].querySelector("h3").textContent = versionLabel(oldVersion) + " (이전)";
     cols[0].querySelector(".dc-meta").textContent = fmtDate(oldVersion.createdAt);
     cols[0].querySelector(".diff-text").innerHTML = diff.oldHtml;
     cols[1].querySelector("h3").textContent = versionLabel(newVersion) + " (신규)";
     cols[1].querySelector(".dc-meta").textContent = fmtDate(newVersion.createdAt);
     cols[1].querySelector(".diff-text").innerHTML = diff.newHtml;
-    diffDialog.showModal();
+    panelEl.hidden = false;
+    panelEl.querySelector('[data-act="closepanel"]').addEventListener("click", function(){ panelEl.hidden = true; });
+    panelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  function renderGroupCompareInline(panelEl, versions){
+    panelEl.innerHTML =
+      '<div class="group-compare-head"><h4>선택한 버전 상세 비교</h4><button class="btn small ghost" data-act="closepanel" type="button">닫기</button></div>' +
+      '<div class="compare-grid"></div>';
+    var grid = panelEl.querySelector(".compare-grid");
+    versions.forEach(function(v){
+      var col = document.createElement("div");
+      col.className = "compare-col";
+      col.innerHTML = '<h3></h3><p class="cc-meta"></p>';
+      col.querySelector("h3").textContent = versionLabel(v);
+      col.querySelector(".cc-meta").textContent = (v.maxScore || 100) + "점 만점 · " + fmtDate(v.createdAt);
+      if(v.items && v.items.length){
+        var introEl = document.createElement("p");
+        introEl.className = "cc-intro";
+        introEl.textContent = v.intro;
+        col.appendChild(introEl);
+        v.items.forEach(function(it, idx){
+          var itemEl = document.createElement("div");
+          itemEl.className = "cc-item";
+          itemEl.innerHTML = '<div class="cc-item-head"><span></span><span></span></div><div class="cc-item-body"></div>';
+          var spans = itemEl.querySelectorAll(".cc-item-head span");
+          spans[0].textContent = "[항목 " + (idx + 1) + "] " + it.name;
+          spans[1].textContent = it.points + "점";
+          itemEl.querySelector(".cc-item-body").textContent = it.criteria;
+          col.appendChild(itemEl);
+        });
+      }else{
+        var bodyEl = document.createElement("p");
+        bodyEl.className = "cc-intro";
+        bodyEl.textContent = v.intro;
+        col.appendChild(bodyEl);
+      }
+      grid.appendChild(col);
+    });
+    panelEl.hidden = false;
+    panelEl.querySelector('[data-act="closepanel"]').addEventListener("click", function(){ panelEl.hidden = true; });
+    panelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   // ---------- THEME ----------
@@ -929,12 +953,6 @@
   var loadSeedBtn = document.getElementById("loadSeedBtn");
   var compareLabel = document.getElementById("compareLabel");
   var openCompareBtn = document.getElementById("openCompareBtn");
-  var compareDialog = document.getElementById("compareDialog");
-  var compareGrid = document.getElementById("compareGrid");
-  var closeCompare = document.getElementById("closeCompare");
-  var diffDialog = document.getElementById("diffDialog");
-  var diffGrid = document.getElementById("diffGrid");
-  var closeDiff = document.getElementById("closeDiff");
   var managePromptList = document.getElementById("managePromptList");
   var promptCountLabel = document.getElementById("promptCountLabel");
 
@@ -1183,16 +1201,19 @@
       var versions = getPromptVersions(p.id).slice().reverse();
       var group = document.createElement("div");
       group.className = "prompt-group";
+      group.setAttribute("data-prompt-id", p.id);
       group.innerHTML =
         '<div class="prompt-group-head">' +
           '<span class="pg-name"></span>' +
           '<div class="pg-meta"><span class="hint"></span><button class="btn small ghost danger" data-act="delprompt" type="button">전체 삭제</button></div>' +
         '</div>' +
-        '<div class="prompt-group-versions"></div>';
+        '<div class="prompt-group-versions"></div>' +
+        '<div class="group-compare-panel" hidden></div>';
       group.querySelector(".pg-name").textContent = p.name;
       group.querySelector(".pg-meta .hint").textContent = versions.length + "개 버전";
       group.querySelector('[data-act="delprompt"]').addEventListener("click", function(){ deletePromptEntirely(p.id); });
       var vwrap = group.querySelector(".prompt-group-versions");
+      var groupPanel = group.querySelector(".group-compare-panel");
       versions.forEach(function(v, idx){
         var isComparing = compareSelection.indexOf(v.id) !== -1;
         var prevVersion = getPreviousVersion(v);
@@ -1241,7 +1262,7 @@
           slot.appendChild(preview);
         }
         if(prevVersion){
-          item.querySelector('[data-act="diff"]').addEventListener("click", function(){ openDiffDialog(prevVersion, v); });
+          item.querySelector('[data-act="diff"]').addEventListener("click", function(){ renderDiffInline(groupPanel, prevVersion, v); });
         }
         item.querySelector('[data-act="load"]').addEventListener("click", function(){
           mgrName.value = p.name;
@@ -1259,42 +1280,25 @@
     });
   }
 
+  // 팝업 대신, 선택된 각 버전이 속한 프롬프트 카테고리 카드 안에 바로 비교 결과를 표시한다.
   openCompareBtn.addEventListener("click", function(){
     var versions = compareSelection.map(function(id){ return state.promptVersions.find(function(v){ return v.id === id; }); }).filter(Boolean);
-    compareGrid.innerHTML = "";
+    if(!versions.length) return;
+    var byPrompt = {};
     versions.forEach(function(v){
-      var col = document.createElement("div");
-      col.className = "compare-col";
-      col.innerHTML = '<h3></h3><p class="cc-meta"></p>';
-      col.querySelector("h3").textContent = versionLabel(v);
-      col.querySelector(".cc-meta").textContent = (v.maxScore || 100) + "점 만점 · " + fmtDate(v.createdAt);
-      if(v.items && v.items.length){
-        var introEl = document.createElement("p");
-        introEl.className = "cc-intro";
-        introEl.textContent = v.intro;
-        col.appendChild(introEl);
-        v.items.forEach(function(it, idx){
-          var itemEl = document.createElement("div");
-          itemEl.className = "cc-item";
-          itemEl.innerHTML = '<div class="cc-item-head"><span></span><span></span></div><div class="cc-item-body"></div>';
-          var spans = itemEl.querySelectorAll(".cc-item-head span");
-          spans[0].textContent = "[항목 " + (idx + 1) + "] " + it.name;
-          spans[1].textContent = it.points + "점";
-          itemEl.querySelector(".cc-item-body").textContent = it.criteria;
-          col.appendChild(itemEl);
-        });
-      }else{
-        var bodyEl = document.createElement("p");
-        bodyEl.className = "cc-intro";
-        bodyEl.textContent = v.intro;
-        col.appendChild(bodyEl);
-      }
-      compareGrid.appendChild(col);
+      (byPrompt[v.promptId] = byPrompt[v.promptId] || []).push(v);
     });
-    compareDialog.showModal();
+    var firstGroupEl = null;
+    Object.keys(byPrompt).forEach(function(pid){
+      var groupEl = managePromptList.querySelector('.prompt-group[data-prompt-id="' + pid + '"]');
+      if(!groupEl) return;
+      var panel = groupEl.querySelector(".group-compare-panel");
+      var vs = byPrompt[pid].sort(function(a,b){ return a.version - b.version; });
+      renderGroupCompareInline(panel, vs);
+      if(!firstGroupEl) firstGroupEl = groupEl;
+    });
+    if(firstGroupEl) firstGroupEl.scrollIntoView({ behavior: "smooth", block: "start" });
   });
-  closeCompare.addEventListener("click", function(){ compareDialog.close(); });
-  closeDiff.addEventListener("click", function(){ diffDialog.close(); });
 
   // ---------- SEED DATA (2026-07 스프레드시트에서 가져온 예시 카테고리) ----------
   var SEED_SHARED_PROMPT =
