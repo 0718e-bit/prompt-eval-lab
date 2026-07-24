@@ -149,6 +149,7 @@
   .btn.ghost{ background:transparent; }
   .btn.small{ padding:5px 10px; font-size:0.8125rem; }
   .btn.danger{ color:var(--crit); }
+  .btn.toggle-active{ background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
 
   .page[hidden]{ display:none; }
   .workbench{
@@ -226,7 +227,8 @@
   .prompt-group-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
   .pg-name{ font-size:1rem; font-weight:800; }
   .pg-meta{ display:flex; align-items:center; gap:8px; }
-  .prompt-group-versions{ display:flex; flex-direction:column; gap:8px; }
+  .prompt-group-versions{ display:flex; flex-direction:row; flex-wrap:wrap; align-items:flex-start; gap:8px; }
+  .prompt-group-versions .version-item{ flex:1 1 320px; min-width:280px; }
 
   .group-compare-panel{ margin-top:var(--sp-3); padding-top:var(--sp-3); border-top:1px dashed var(--border); }
   .group-compare-panel[hidden]{ display:none; }
@@ -237,6 +239,7 @@
     border:1px solid var(--border); border-radius:6px; padding:10px;
     display:flex; flex-direction:column; gap:6px;
   }
+  .version-item.is-comparing{ background:var(--accent-soft); border-color:var(--accent); }
   .version-item-top{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .version-date{ font-family:var(--font-mono); font-size:0.75rem; color:var(--ink-400); flex-shrink:0; margin-left:auto; }
   .version-items{ display:flex; flex-direction:column; border-left:2px solid var(--border); padding-left:10px; }
@@ -343,6 +346,15 @@
   .dialog-body h2{ font-size:1.0625rem; margin-bottom:var(--sp-4); }
   .dialog-note{ font-size:0.75rem; color:var(--ink-600); margin-top:var(--sp-2); line-height:1.6; }
   .dialog-actions{ display:flex; justify-content:space-between; margin-top:var(--sp-5); gap:var(--sp-2); }
+
+  .compare-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:var(--sp-3); margin-top:var(--sp-3); }
+  .compare-col{ border:1px solid var(--border); border-radius:8px; padding:10px; max-height:65vh; overflow-y:auto; background:var(--paper); }
+  .compare-col h3{ font-size:0.9375rem; margin-bottom:4px; }
+  .compare-col .cc-meta{ font-size:0.75rem; color:var(--ink-600); margin-bottom:8px; }
+  .compare-col .cc-intro{ font-size:0.75rem; color:var(--ink-600); white-space:pre-wrap; margin-bottom:8px; }
+  .compare-col .cc-item{ border-top:1px solid var(--border); padding-top:6px; margin-top:6px; }
+  .compare-col .cc-item-head{ display:flex; justify-content:space-between; gap:8px; font-weight:700; font-size:0.8125rem; }
+  .compare-col .cc-item-body{ font-size:0.75rem; color:var(--ink-600); white-space:pre-wrap; margin-top:4px; }
 
   .diff-grid{ display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4); margin-top:var(--sp-3); }
   @media (max-width:720px){ .diff-grid{ grid-template-columns:1fr; } }
@@ -560,7 +572,11 @@
     </div>
 
     <div class="card">
-      <button class="btn small ghost" id="loadSeedBtn" type="button" style="width:100%">예시 데이터 불러오기 (카테고리 4개 × 2버전)</button>
+      <button class="btn small ghost" id="loadSeedBtn" type="button" style="width:100%;margin-bottom:var(--sp-3)">예시 데이터 불러오기 (카테고리 4개 × 2버전)</button>
+      <div class="row" style="gap:8px;align-items:center">
+        <p class="hint" id="compareLabel" style="margin:0">상세 비교용 선택: 0/3</p>
+        <button class="btn small ghost" id="openCompareBtn" type="button" disabled style="flex:none">상세 비교 보기</button>
+      </div>
     </div>
   </aside>
 
@@ -619,9 +635,11 @@
   var STORAGE_KEY = "promptEvalLab.v2";
   var THEME_KEY = "promptEvalLab.theme";
   var MAX_VERSIONS_SELECTED = 10;
+  var MAX_COMPARE = 3;
   var MAX_CONVERSATIONS = 100;
 
   var state = loadState();
+  var compareSelection = [];
 
   function defaultState(){
     return {
@@ -833,6 +851,45 @@
     panelEl.querySelector('[data-act="closepanel"]').addEventListener("click", function(){ panelEl.hidden = true; });
     panelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
+  function renderGroupCompareInline(panelEl, versions){
+    panelEl.innerHTML =
+      '<div class="group-compare-head"><h4>선택한 버전 상세 비교</h4><button class="btn small ghost" data-act="closepanel" type="button">닫기</button></div>' +
+      '<div class="compare-grid"></div>';
+    var grid = panelEl.querySelector(".compare-grid");
+    versions.forEach(function(v){
+      var col = document.createElement("div");
+      col.className = "compare-col";
+      col.innerHTML = '<h3></h3><p class="cc-meta"></p>';
+      col.querySelector("h3").textContent = versionLabel(v);
+      col.querySelector(".cc-meta").textContent = (v.maxScore || 100) + "점 만점 · " + fmtDate(v.createdAt);
+      if(v.items && v.items.length){
+        var introEl = document.createElement("p");
+        introEl.className = "cc-intro";
+        introEl.textContent = v.intro;
+        col.appendChild(introEl);
+        v.items.forEach(function(it, idx){
+          var itemEl = document.createElement("div");
+          itemEl.className = "cc-item";
+          itemEl.innerHTML = '<div class="cc-item-head"><span></span><span></span></div><div class="cc-item-body"></div>';
+          var spans = itemEl.querySelectorAll(".cc-item-head span");
+          spans[0].textContent = "[항목 " + (idx + 1) + "] " + it.name;
+          spans[1].textContent = it.points + "점";
+          itemEl.querySelector(".cc-item-body").textContent = it.criteria;
+          col.appendChild(itemEl);
+        });
+      }else{
+        var bodyEl = document.createElement("p");
+        bodyEl.className = "cc-intro";
+        bodyEl.textContent = v.intro;
+        col.appendChild(bodyEl);
+      }
+      grid.appendChild(col);
+    });
+    panelEl.hidden = false;
+    panelEl.querySelector('[data-act="closepanel"]').addEventListener("click", function(){ panelEl.hidden = true; });
+    panelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   // ---------- THEME ----------
   var themeToggle = document.getElementById("themeToggle");
   function applyTheme(t){
@@ -895,6 +952,8 @@
   var mgrTablifyBox = document.getElementById("mgrTablifyBox");
   var mgrSaveBtn = document.getElementById("mgrSaveBtn");
   var loadSeedBtn = document.getElementById("loadSeedBtn");
+  var compareLabel = document.getElementById("compareLabel");
+  var openCompareBtn = document.getElementById("openCompareBtn");
   var managePromptList = document.getElementById("managePromptList");
   var promptCountLabel = document.getElementById("promptCountLabel");
 
@@ -1018,6 +1077,12 @@
     var text = mgrDraft.value.trim();
     if(!name || !text) return;
     var maxScore = clampInt(mgrMaxScore.value, 100, 1);
+    var existingPrompt = state.prompts.find(function(p){ return p.name === name; });
+    var nextVersion = existingPrompt ? nextVersionNumber(existingPrompt.id) : 1;
+    var confirmMsg = existingPrompt
+      ? ('"' + name + '"의 새 버전 v' + nextVersion + '로 저장할까요?')
+      : ('"' + name + '" 프롬프트를 v1로 새로 등록할까요?');
+    if(!confirm(confirmMsg)) return;
     var prompt = findOrCreatePrompt(name);
     var newVersion = {
       id: uid(), promptId: prompt.id, version: nextVersionNumber(prompt.id), maxScore: maxScore,
@@ -1079,6 +1144,7 @@
     if(!confirm("이 버전을 삭제하면 관련된 평가 점수도 함께 삭제됩니다. 계속할까요?")) return;
     state.promptVersions = state.promptVersions.filter(function(v){ return v.id !== id; });
     state.selectedVersionIds = state.selectedVersionIds.filter(function(vid){ return vid !== id; });
+    compareSelection = compareSelection.filter(function(vid){ return vid !== id; });
     Object.keys(state.conversations).forEach(function(cid){
       delete state.conversations[cid].evaluations[id];
     });
@@ -1088,6 +1154,7 @@
     renderResults(convSelect.value);
     renderVersionSummary();
     updateRunAllHint();
+    updateCompareLabel();
   }
 
   function deletePromptEntirely(promptId){
@@ -1096,6 +1163,7 @@
     state.promptVersions = state.promptVersions.filter(function(v){ return v.promptId !== promptId; });
     state.prompts = state.prompts.filter(function(p){ return p.id !== promptId; });
     state.selectedVersionIds = state.selectedVersionIds.filter(function(id){ return versionIds.indexOf(id) === -1; });
+    compareSelection = compareSelection.filter(function(id){ return versionIds.indexOf(id) === -1; });
     Object.keys(state.conversations).forEach(function(cid){
       versionIds.forEach(function(vid){ delete state.conversations[cid].evaluations[vid]; });
     });
@@ -1104,8 +1172,25 @@
     populateNameDatalist();
     renderVersionGroups();
     updateRunAllHint();
+    updateCompareLabel();
     renderResults(convSelect.value);
     renderVersionSummary();
+  }
+
+  function toggleCompare(id){
+    var idx = compareSelection.indexOf(id);
+    if(idx !== -1){
+      compareSelection.splice(idx, 1);
+    }else{
+      if(compareSelection.length >= MAX_COMPARE) return;
+      compareSelection.push(id);
+    }
+    renderManagePromptList();
+    updateCompareLabel();
+  }
+  function updateCompareLabel(){
+    compareLabel.textContent = "상세 비교용 선택: " + compareSelection.length + "/" + MAX_COMPARE;
+    openCompareBtn.disabled = compareSelection.length === 0;
   }
 
   function renderManagePromptList(){
@@ -1123,6 +1208,7 @@
       var versions = getPromptVersions(p.id).slice().reverse();
       var group = document.createElement("div");
       group.className = "prompt-group";
+      group.setAttribute("data-prompt-id", p.id);
       group.innerHTML =
         '<div class="prompt-group-head">' +
           '<span class="pg-name"></span>' +
@@ -1136,9 +1222,10 @@
       var vwrap = group.querySelector(".prompt-group-versions");
       var groupPanel = group.querySelector(".group-compare-panel");
       versions.forEach(function(v, idx){
+        var isComparing = compareSelection.indexOf(v.id) !== -1;
         var prevVersion = getPreviousVersion(v);
         var item = document.createElement("div");
-        item.className = "version-item";
+        item.className = "version-item" + (isComparing ? " is-comparing" : "");
         item.innerHTML =
           '<div class="version-item-top">' +
             '<span class="version-tag">v' + v.version + '</span>' +
@@ -1151,6 +1238,7 @@
           '<div class="version-item-actions">' +
             (prevVersion ? '<button class="btn small ghost" data-act="diff">달라진점 비교해서 보기</button>' : '') +
             '<button class="btn small ghost" data-act="load">불러오기</button>' +
+            '<button class="btn small ghost' + (isComparing ? ' toggle-active' : '') + '" data-act="compare">' + (isComparing ? "비교 해제" : "비교 추가") + '</button>' +
             '<button class="btn small ghost danger" data-act="del">삭제</button>' +
           '</div>';
         var chipEls = item.querySelectorAll(".chip-max");
@@ -1191,13 +1279,35 @@
           mgrDraftCount.textContent = mgrDraft.value.length + "자";
           mgrMaxScore.value = v.maxScore || 100;
           mgrDraft.scrollIntoView({ behavior: "smooth", block: "start" });
+          mgrDraft.focus();
         });
+        item.querySelector('[data-act="compare"]').addEventListener("click", function(){ toggleCompare(v.id); });
         item.querySelector('[data-act="del"]').addEventListener("click", function(){ deleteVersion(v.id); });
         vwrap.appendChild(item);
       });
       managePromptList.appendChild(group);
     });
   }
+
+  // 팝업 대신, 선택된 각 버전이 속한 프롬프트 카테고리 카드 안에 바로 비교 결과를 표시한다.
+  openCompareBtn.addEventListener("click", function(){
+    var versions = compareSelection.map(function(id){ return state.promptVersions.find(function(v){ return v.id === id; }); }).filter(Boolean);
+    if(!versions.length) return;
+    var byPrompt = {};
+    versions.forEach(function(v){
+      (byPrompt[v.promptId] = byPrompt[v.promptId] || []).push(v);
+    });
+    var firstGroupEl = null;
+    Object.keys(byPrompt).forEach(function(pid){
+      var groupEl = managePromptList.querySelector('.prompt-group[data-prompt-id="' + pid + '"]');
+      if(!groupEl) return;
+      var panel = groupEl.querySelector(".group-compare-panel");
+      var vs = byPrompt[pid].sort(function(a,b){ return a.version - b.version; });
+      renderGroupCompareInline(panel, vs);
+      if(!firstGroupEl) firstGroupEl = groupEl;
+    });
+    if(firstGroupEl) firstGroupEl.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 
   // ---------- SEED DATA (2026-07 스프레드시트에서 가져온 예시 카테고리) ----------
   var SEED_SHARED_PROMPT =
@@ -2409,6 +2519,7 @@ Else
   // ---------- INIT ----------
   refreshApiChip();
   updateRunAllHint();
+  updateCompareLabel();
   renderVersionGroups();
   renderRegisteredList();
   renderConvSelect();
